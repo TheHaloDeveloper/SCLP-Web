@@ -39,7 +39,9 @@ def cache_headers(response):
 def static_urls():
     def static_v(name):
         return f"/static/{name}?v={int(os.path.getmtime(os.path.join(app.static_folder, name)))}"
-    return {"static_v": static_v, "user": session.get("user"), "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"]}
+    user = session.get("user")
+    profile = user["id"] if user and any(p["id"] == user["id"] for p in data["players"]) else None
+    return {"static_v": static_v, "user": user, "profile": profile, "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"]}
 
 @app.route("/favicon.ico")
 def favicon():
