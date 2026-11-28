@@ -865,7 +865,7 @@ body.legal-page {
     gap: 8px;
 }
 
-.diff-text, #my-rating, #rating-save {
+.diff-text, #my-rating, #rating-save, #check-badge {
     width: 64px;
     height: 28px;
     padding: 0 8px;
@@ -874,6 +874,11 @@ body.legal-page {
     background: rgba(0, 0, 0, 0.3);
     font-size: 16px;
     text-align: center;
+}
+
+#check-badge {
+    width: auto;
+    padding: 0 12px;
 }
 
 #my-rating {

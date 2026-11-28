@@ -61,7 +61,7 @@ def parse_packs(raw, tower_by_id):
         packs.append({"id": pack["id"], "name": pack["name"], "towers": pack["towers"], "xp": final_xp})
     return sorted(packs, key=lambda p: p["xp"])
 
-tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "length", "alternate_names", "previous_names"]
+tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "length", "alternate_names", "previous_names", "checkable"]
 
 def load_enjoyability(tower_id=None):
     rows = db.query("select tower_id, round(avg(rating), 1)::float8 as enjoyability, count(*)::int as votes from enjoyability where %s::int is null or tower_id = %s group by tower_id", (tower_id, tower_id))
@@ -70,6 +70,10 @@ def load_enjoyability(tower_id=None):
 def my_ratings(user):
     rows = db.query("select tower_id, rating from enjoyability where user_id = %s", (int(user["id"]),)) if user else []
     return {r["tower_id"]: r["rating"] for r in rows}
+
+def my_completions(user):
+    rows = db.query("select tower_id from completions where user_id = %s", (int(user["id"]),)) if user else []
+    return [r["tower_id"] for r in rows]
 
 def load_places():
     places = {}
@@ -80,7 +84,7 @@ def load_places():
 def load_db():
     return (
         [{"id": str(r["user_id"]), "username": r["username"], "nationality": r["nationality"], "completions": r["completions"]} for r in db.query("select p.username, p.user_id, p.nationality, coalesce(array_agg(c.tower_id) filter (where c.tower_id is not null), '{}') as completions from players p left join completions c using (user_id) group by p.user_id order by p.user_id")],
-        db.query("select id, name, difficulty::float8 as difficulty, place_link, length, creators, alternate_names, previous_names from towers where removed_at is null"),
+        db.query("select id, name, difficulty::float8 as difficulty, place_link, length, creators, alternate_names, previous_names, cardinality(badges) > 0 as checkable from towers where removed_at is null"),
         db.query("select abbr, name, link from games order by lower(abbr)"),
         db.query("select user_id::text as id, sum(tickets)::int as points from scotw_awards group by user_id"),
         [{"id": str(p["id"]), "name": p["name"], "towers": p["tower_ids"]} for p in db.query("select id, name, tower_ids from packs")],
@@ -248,7 +252,7 @@ def page_meta():
 @app.route("/")
 def home():
     user = session.get("user")
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "ratings": load_enjoyability(), "mine": my_ratings(user), "my_completions": my_completions(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
 
 @app.route("/data.js")
 def data_js():
@@ -312,6 +316,21 @@ def set_enjoyability():
     elif not db.query("insert into enjoyability (user_id, tower_id, rating) select c.user_id, c.tower_id, %s from completions c join towers t on t.id = c.tower_id where c.user_id = %s and c.tower_id = %s and t.removed_at is null on conflict (user_id, tower_id) do update set rating = excluded.rating, rated_at = now() returning 1", (rating, int(user["id"]), tower_id)):
         return jsonify(error="Beat this tower to rate it."), 403
     return jsonify(load_enjoyability(tower_id).get(tower_id, {"enjoyability": None, "votes": 0}))
+
+@app.route("/check_tower", methods=["POST"])
+def check_tower():
+    user = session.get("user")
+    if not user:
+        return jsonify(status="error"), 401
+    tower_id = (request.get_json(silent=True) or {}).get("tower_id")
+    if type(tower_id) is not int:
+        return jsonify(status="error"), 400
+    try:
+        response = requests.post("http://127.0.0.1:8082/check", json={"user_id": int(user["id"]), "tower_id": tower_id}, headers={"X-Secret": os.getenv("CHECK_SECRET")}, timeout=60)
+        response.raise_for_status()
+        return jsonify(response.json())
+    except (requests.RequestException, ValueError):
+        return jsonify(status="error"), 502
 
 @app.route("/logout")
 def logout():

@@ -19,7 +19,6 @@ function victors(id) {
 }
 
 function derive_data() {
-    for (let t of towers) Object.assign(t, ratings[t.id] || {enjoyability: null, votes: 0});
     victors_by_tower = Object.fromEntries(towers.map(t => [t.id, []]));
     pack_victors = Object.fromEntries(packs.map(p => [p.id, []]));
     for (let p of players) {
@@ -38,12 +37,34 @@ function derive_data() {
             if (pack.towers.length && pack.towers.every(id => done.has(id))) pack_victors[pack.id].push(p.id);
         }
     }
+    pack_counts = {};
+    for (let ids of Object.values(pack_victors)) {
+        for (let id of ids) pack_counts[id] = (pack_counts[id] || 0) + 1;
+    }
+}
+
+function add_completion(player, id) {
+    let tower = tower_lookup[id];
+    player.completions.push(id);
+    player.xp += tower.xp;
+    player.total_xp += tower.xp;
+    let done = new Set(player.completions);
+    for (let pack of packs) {
+        if (pack.towers.includes(id) && pack.towers.every(tid => done.has(tid))) player.total_xp += pack.xp;
+    }
 }
 
 function build_lookups() {
     tower_lookup = Object.fromEntries(towers.map(t => [t.id, t]));
     player_lookup = Object.fromEntries(players.map(p => [p.id, p]));
     game_lookup = Object.fromEntries(games.map(g => [g.abbr, g]));
+    for (let t of towers) Object.assign(t, ratings[t.id] || {enjoyability: null, votes: 0});
+    let me_player = checked_player();
+    if (me_player) {
+        for (let id of my_completions) {
+            if (tower_lookup[id] && !me_player.completions.includes(id)) add_completion(me_player, id);
+        }
+    }
     derive_data();
     tower_names = Object.fromEntries(towers.map(t => {
         let others = [...t.alternate_names, ...t.previous_names].filter(n => n.length > 1);
@@ -56,10 +77,6 @@ function build_lookups() {
         avg_enjoyability: avg_enjoyability(p.towers),
     }]));
     [...packs].sort((a, b) => b.xp - a.xp).forEach((p, i) => pack_info[p.id].rank = i + 1);
-
-    for (let ids of Object.values(pack_victors)) {
-        for (let id of ids) pack_counts[id] = (pack_counts[id] || 0) + 1;
-    }
 }
 
 function td_right(html) {
@@ -415,6 +432,7 @@ function show_info(selector, content, method = "html") {
 function render_enjoyability(tower) {
     let player = checked_player();
     show_info("#tower-enjoyability", row_html("Enjoyability", `${enjoyability_span(tower_enjoyability(tower))} (${tower.votes == 1 ? "1 vote" : `${tower.votes || "no"} votes`})`));
+    show_info("#tower-check", player && tower.checkable && !player.completions.includes(tower.id) ? `<span class="label">Badge</span><span><button id="check-badge">Check</button> <span id="check-error"></span></span>` : "");
     show_info("#tower-rating", player && player.completions.includes(tower.id) ? row_html("Your rating", `<input type="number" id="my-rating" min="0" max="100" value="${my_enjoyability[tower.id] ?? ""}"> <button id="rating-save">Save</button> <span id="rating-error"></span>`) : "");
 }
 
@@ -430,6 +448,30 @@ $(document).on("click", "#rating-save", function () {
         else my_enjoyability[tower.id] = rating;
         for (let p of packs) pack_info[p.id].avg_enjoyability = avg_enjoyability(p.towers);
         render_enjoyability(tower);
+    });
+});
+
+let check_errors = {
+    missing: "Badge not found.",
+    private: "Your inventory is private.",
+    error: "Could not check. Try again later.",
+};
+
+$(document).on("click", "#check-badge", function () {
+    let id = current_tower_id;
+    $(this).prop("disabled", true);
+    fetch("/check_tower", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tower_id: id})}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, seconds}) => {
+        if (status != "added" && status != "have") {
+            $("#check-badge").prop("disabled", false);
+            return $("#check-error").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : check_errors[status] || check_errors.error);
+        }
+        let player = checked_player();
+        if (!player.completions.includes(id)) add_completion(player, id);
+        derive_data();
+        render_towers();
+        render_players();
+        render_packs();
+        if (current_tower_id == id) open_tower(id);
     });
 });
 
