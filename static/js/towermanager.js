@@ -185,6 +185,7 @@ function render_towers() {
 
     let matches = towers.filter(t => {
         if (sort == "length" && !t.length) return false;
+        if (sort == "enjoyability" && tower_enjoyability(t) == null) return false;
         return tower_names[t.id].some(name => name.includes(search)) && t.difficulty >= low && t.difficulty <= high && (!place || t.places.some(p => p[0] == place));
     });
     matches.sort((a, b) => sign * (value(b) - value(a)) || sign * (b.rank - a.rank));
