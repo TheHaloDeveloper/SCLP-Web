@@ -61,7 +61,7 @@ def parse_packs(raw, tower_by_id):
         packs.append({"id": pack["id"], "name": pack["name"], "towers": pack["towers"], "xp": final_xp})
     return sorted(packs, key=lambda p: p["xp"])
 
-tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "length", "alternate_names", "previous_names", "checkable"]
+tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable"]
 
 def load_enjoyability(tower_id=None):
     rows = db.query("select tower_id, round(avg(rating), 1)::float8 as enjoyability, count(*)::int as votes from enjoyability where %s::int is null or tower_id = %s group by tower_id", (tower_id, tower_id))
@@ -84,7 +84,7 @@ def load_places():
 def load_db():
     return (
         [{"id": str(r["user_id"]), "username": r["username"], "nationality": r["nationality"], "completions": r["completions"]} for r in db.query("select p.username, p.user_id, p.nationality, coalesce(array_agg(c.tower_id) filter (where c.tower_id is not null), '{}') as completions from players p left join completions c using (user_id) group by p.user_id order by p.user_id")],
-        db.query("select id, name, difficulty::float8 as difficulty, place_link, length, creators, alternate_names, previous_names, cardinality(badges) > 0 as checkable from towers where removed_at is null"),
+        db.query("select id, name, difficulty::float8 as difficulty, place_link, quality, length, creators, alternate_names, previous_names, cardinality(badges) > 0 as checkable from towers where removed_at is null"),
         db.query("select abbr, name, link from games order by lower(abbr)"),
         db.query("select user_id::text as id, sum(tickets)::int as points from scotw_awards group by user_id"),
         [{"id": str(p["id"]), "name": p["name"], "towers": p["tower_ids"]} for p in db.query("select id, name, tower_ids from packs")],

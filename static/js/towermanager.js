@@ -74,6 +74,7 @@ function build_lookups() {
     pack_info = Object.fromEntries(packs.map(p => [p.id, {
         hardest: hardest(p.towers),
         avg_diff: avg_diff(p.towers),
+        avg_quality: avg_quality(p.towers),
         avg_enjoyability: avg_enjoyability(p.towers),
     }]));
     [...packs].sort((a, b) => b.xp - a.xp).forEach((p, i) => pack_info[p.id].rank = i + 1);
@@ -184,12 +185,14 @@ function render_towers() {
     let value = {
         difficulty: t => -t.rank,
         victors: t => victors(t.id),
+        quality: t => -QUALITY_ORDER[t.quality],
         enjoyability: tower_enjoyability,
         length: t => t.length,
     }[sort];
     let last = {
         difficulty: t => diff_span(t.difficulty),
         victors: t => victors(t.id),
+        quality: t => quality_span(t.quality),
         enjoyability: t => enjoyability_span(tower_enjoyability(t)),
         length: t => `${t.length}+`,
     }[sort];
@@ -202,6 +205,7 @@ function render_towers() {
 
     let matches = towers.filter(t => {
         if (sort == "length" && !t.length) return false;
+        if (sort == "quality" && t.quality == null) return false;
         if (sort == "enjoyability" && tower_enjoyability(t) == null) return false;
         return tower_names[t.id].some(name => name.includes(search)) && t.difficulty >= low && t.difficulty <= high && (!place || t.places.some(p => p[0] == place));
     });
@@ -262,6 +266,7 @@ function render_packs() {
         hardest: p => pack_info[p.id].hardest,
         progress_towers_left: p => p.towers.length - done_count(p, player),
         progress_percentage: p => p.towers.length ? done_count(p, player) / p.towers.length : 0,
+        quality: p => -QUALITY_ORDER[pack_info[p.id].avg_quality],
         enjoyability: p => pack_info[p.id].avg_enjoyability,
         victors: p => pack_victors[p.id].length,
     }[sort];
@@ -271,11 +276,12 @@ function render_packs() {
         hardest: p => diff_span(pack_info[p.id].hardest),
         progress_towers_left: p => `${p.towers.length - done_count(p, player)} left`,
         progress_percentage: p => `${(value(p) * 100).toFixed(1)}%`,
+        quality: p => quality_span(pack_info[p.id].avg_quality),
         enjoyability: p => enjoyability_span(pack_info[p.id].avg_enjoyability),
         victors: p => pack_victors[p.id].length,
     }[sort];
 
-    let sorted_packs = packs.filter(p => sort != "enjoyability" || pack_info[p.id].avg_enjoyability != null);
+    let sorted_packs = packs.filter(p => (sort != "quality" || pack_info[p.id].avg_quality != null) && (sort != "enjoyability" || pack_info[p.id].avg_enjoyability != null));
     sorted_packs.sort((a, b) => sign * (value(b) - value(a)) || (sort == "xp" ? -sign * (pack_info[b.id].rank - pack_info[a.id].rank) : 0));
 
     $("#packs-table").html(sorted_packs.map(pack => {
@@ -496,6 +502,7 @@ function open_tower(id) {
     show_info("#tower-creator", tower.creators.length ? row_html("Creators", render_tower_creators(tower.creators)) : "");
     $("#tower-xp").html(tower.xp);
     $("#tower-victor-count").html(victors(id));
+    show_info("#tower-quality", tower.quality ? row_html("Quality", quality_span(tower.quality)) : "");
     render_enjoyability(tower);
     show_info("#tower-length", tower.length ? row_html("Length", `${tower.length}+ minutes`) : "");
     let tower_packs = packs.filter(pack => pack.towers.includes(id));

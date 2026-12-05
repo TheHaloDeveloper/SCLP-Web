@@ -14,15 +14,3 @@ def query(sql, params=None):
                 return [dict(row) for row in cur.fetchall()] if cur.description else None
     finally:
         pool.putconn(conn)
-
-def insert_many(sql, values, template=None):
-    if not values:
-        return
-
-    conn = pool.getconn()
-    try:
-        with conn:
-            with conn.cursor() as cur:
-                psycopg2.extras.execute_values(cur, sql, values, template=template, page_size=1000)
-    finally:
-        pool.putconn(conn)

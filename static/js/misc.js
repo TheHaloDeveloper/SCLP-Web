@@ -40,6 +40,28 @@ const TIERS = [
     [0, "#797981"],
 ];
 
+const QUALITY_COLORS = {
+    "SS": "#d600ff", "S+": "#a120ec", "S": "#6b40d9", "S-": "#5d57e2",
+    "A+": "#506eeb", "A": "#4285f4", "A-": "#3d91be",
+    "B+": "#399c89", "B": "#34a853", "B-": "#73b148",
+    "C+": "#b2b93d", "C": "#f1c232", "C-": "#edb234",
+    "D+": "#eaa136", "D": "#e69138", "D-": "#dd6125",
+    "F+": "#d53013", "F": "#cc0000", "F-": "#bb3333",
+    "X": "#797981", "Z": "#797981",
+};
+const QUALITY_ORDER = Object.fromEntries(Object.keys(QUALITY_COLORS).map((q, i) => [q, i]));
+
+function quality_span(q) {
+    return q ? `<span style="color: ${QUALITY_COLORS[q]}">${q}</span>` : "-";
+}
+
+function avg_quality(tower_ids) {
+    let ranks = tower_ids.map(id => tower_lookup[id]).filter(t => t && t.quality != null).map(t => QUALITY_ORDER[t.quality]);
+    if (ranks.length == 0) return null;
+    let avg_rank = average(ranks);
+    return Object.keys(QUALITY_ORDER).reduce((best, key) => Math.abs(QUALITY_ORDER[key] - avg_rank) < Math.abs(QUALITY_ORDER[best] - avg_rank) ? key : best);
+}
+
 function enjoyability_span(v) {
     if (v == null) return "-";
     return `<span style="color: ${TIERS.find(([min]) => Math.round(v) >= min)[1]}">${Math.round(v)}</span>`;
