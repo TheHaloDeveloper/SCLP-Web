@@ -8,15 +8,6 @@ function average(values) {
     return values.reduce((a, b) => a + b, 0) / values.length;
 }
 
-function hardest(tower_ids) {
-    return Math.max(0, ...tower_ids.map(id => tower_lookup[id]?.difficulty ?? 0));
-}
-
-function avg_diff(tower_ids) {
-    let values = tower_ids.map(id => tower_lookup[id]).filter(Boolean).map(t => t.difficulty);
-    return values.length ? average(values.map(v => Math.round(v * 100))) / 100 : 0;
-}
-
 const TIERS = [
     [98, "#d600ff"],
     [95, "#a120ec"],

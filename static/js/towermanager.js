@@ -2,12 +2,9 @@ let tower_lookup = {};
 let player_lookup = {};
 let game_lookup = {};
 let pack_info = {};
-let pack_counts = {};
 let tower_names = {};
 let victors_by_tower = {};
 let pack_victors = {};
-let player_hardest = {};
-let diff_counts = {};
 let player_towers = {};
 let tower_creators_expanded = false;
 let player_created_towers = [];
@@ -18,66 +15,28 @@ function victors(id) {
     return victors_by_tower[id].length;
 }
 
-function derive_data() {
-    victors_by_tower = Object.fromEntries(towers.map(t => [t.id, []]));
-    pack_victors = Object.fromEntries(packs.map(p => [p.id, []]));
-    for (let p of players) {
-        let done = new Set(p.completions);
-        let owned = p.completions.map(id => tower_lookup[id]).filter(Boolean);
-        let counts = {};
-        for (let t of owned) {
-            let diff = diff_name(t.difficulty);
-            counts[diff] = (counts[diff] || 0) + 1;
-            victors_by_tower[t.id].push(p.id);
-        }
-        player_hardest[p.id] = owned.reduce((max, t) => Math.max(max, t.difficulty), 0);
-        diff_counts[p.id] = counts;
-        player_towers[p.id] = owned.sort((a, b) => a.rank - b.rank).map(t => t.id);
-        for (let pack of packs) {
-            if (pack.towers.length && pack.towers.every(id => done.has(id))) pack_victors[pack.id].push(p.id);
-        }
-    }
-    pack_counts = {};
-    for (let ids of Object.values(pack_victors)) {
-        for (let id of ids) pack_counts[id] = (pack_counts[id] || 0) + 1;
-    }
-}
-
-function add_completion(player, id) {
-    let tower = tower_lookup[id];
-    player.completions.push(id);
-    player.xp += tower.xp;
-    player.total_xp += tower.xp;
-    let done = new Set(player.completions);
-    for (let pack of packs) {
-        if (pack.towers.includes(id) && pack.towers.every(tid => done.has(tid))) player.total_xp += pack.xp;
-    }
-}
-
 function build_lookups() {
     tower_lookup = Object.fromEntries(towers.map(t => [t.id, t]));
     player_lookup = Object.fromEntries(players.map(p => [p.id, p]));
     game_lookup = Object.fromEntries(games.map(g => [g.abbr, g]));
     for (let t of towers) Object.assign(t, ratings[t.id] || {enjoyability: null, votes: 0});
-    let me_player = checked_player();
-    if (me_player) {
-        for (let id of my_completions) {
-            if (tower_lookup[id] && !me_player.completions.includes(id)) add_completion(me_player, id);
-        }
+    victors_by_tower = Object.fromEntries(towers.map(t => [t.id, []]));
+    pack_victors = Object.fromEntries(packs.map(p => [p.id, []]));
+    for (let p of players) {
+        let owned = p.completions.map(id => tower_lookup[id]).filter(Boolean);
+        for (let t of owned) victors_by_tower[t.id].push(p.id);
+        for (let id of p.packs) pack_victors[id].push(p.id);
+        player_towers[p.id] = owned.sort((a, b) => a.rank - b.rank).map(t => t.id);
     }
-    derive_data();
     tower_names = Object.fromEntries(towers.map(t => {
         let others = [...t.alternate_names, ...t.previous_names].filter(n => n.length > 1);
         return [t.id, [t.name, abbr(t.name), ...others, ...others.map(abbr)].map(n => n.toLowerCase())];
     }));
 
     pack_info = Object.fromEntries(packs.map(p => [p.id, {
-        hardest: hardest(p.towers),
-        avg_diff: avg_diff(p.towers),
         avg_quality: avg_quality(p.towers),
         avg_enjoyability: avg_enjoyability(p.towers),
     }]));
-    [...packs].sort((a, b) => b.xp - a.xp).forEach((p, i) => pack_info[p.id].rank = i + 1);
 }
 
 function td_right(html) {
@@ -166,7 +125,7 @@ function render_victors(table, ids, empty) {
     }
     render_rows(table, ids, id => {
         let p = player_lookup[id];
-        return player_row(p, p.rank, td_right(`Level ${level_text(p.total_xp, true)}`));
+        return player_row(p, p.rank, td_right(`Level ${p.level}`));
     });
 }
 
@@ -218,14 +177,15 @@ function render_players() {
     let asc = $("#player-sort-dir").attr("data-dir") == "asc";
     let sign = asc ? -1 : 1;
     let diff = sort.startsWith("most-") ? title_case(sort.slice(5)) : null;
+    let diff_index = diffs.findIndex(([, name]) => name == diff);
     let value = {
         xp: p => p.total_xp,
         completions: p => p.completions.length,
-        packs: p => pack_counts[p.id] || 0,
-        hardest: p => player_hardest[p.id],
-    }[sort] || (p => diff_counts[p.id][diff] || 0);
+        packs: p => p.packs.length,
+        hardest: p => p.hardest,
+    }[sort] || (p => p.diff_counts[diff_index]);
     let text = {
-        xp: v => `Level ${level_text(v, true)}`,
+        xp: (v, p) => `Level ${p.level}`,
         completions: v => `${v} SCs`,
         packs: v => `${v} Packs`,
         hardest: v => diff_span(v),
@@ -239,7 +199,7 @@ function render_players() {
     ranked.forEach((p, i) => {
         if (p.username.toLowerCase().includes(search) && (!country || p.nationality == country)) matches.push([p, i + 1, value(p)]);
     });
-    render_rows("players-table", matches, ([p, rank, v]) => player_row(p, rank, td_right(text(v))));
+    render_rows("players-table", matches, ([p, rank, v]) => player_row(p, rank, td_right(text(v, p))));
 }
 
 function filter_packs() {
@@ -263,7 +223,7 @@ function render_packs() {
     let value = {
         xp: p => p.xp,
         towers: p => p.towers.length,
-        hardest: p => pack_info[p.id].hardest,
+        hardest: p => p.hardest,
         progress_towers_left: p => p.towers.length - done_count(p, player),
         progress_percentage: p => p.towers.length ? done_count(p, player) / p.towers.length : 0,
         quality: p => -QUALITY_ORDER[pack_info[p.id].avg_quality],
@@ -273,7 +233,7 @@ function render_packs() {
     let last = {
         xp: p => `${format_num(p.xp)} XP`,
         towers: p => `${done_count(p, player)}/${p.towers.length}`,
-        hardest: p => diff_span(pack_info[p.id].hardest),
+        hardest: p => diff_span(p.hardest),
         progress_towers_left: p => `${p.towers.length - done_count(p, player)} left`,
         progress_percentage: p => `${(value(p) * 100).toFixed(1)}%`,
         quality: p => quality_span(pack_info[p.id].avg_quality),
@@ -282,13 +242,13 @@ function render_packs() {
     }[sort];
 
     let sorted_packs = packs.filter(p => (sort != "quality" || pack_info[p.id].avg_quality != null) && (sort != "enjoyability" || pack_info[p.id].avg_enjoyability != null));
-    sorted_packs.sort((a, b) => sign * (value(b) - value(a)) || (sort == "xp" ? -sign * (pack_info[b.id].rank - pack_info[a.id].rank) : 0));
+    sorted_packs.sort((a, b) => sign * (value(b) - value(a)) || (sort == "xp" ? -sign * (b.rank - a.rank) : 0));
 
     $("#packs-table").html(sorted_packs.map(pack => {
         let done = pack.towers.length > 0 && done_count(pack, player) == pack.towers.length;
         return `
             <tr data-name="${esc(pack.name.toLowerCase())}">
-                <td class="${diff_name(pack_info[pack.id].avg_diff)}">#${pack_info[pack.id].rank}</td>
+                <td class="${diff_name(pack.avg_diff)}">#${pack.rank}</td>
                 <td>${pack_button(pack, done ? "pack-link-done" : "pack-link")}</td>
                 ${td_right(last(pack))}
             </tr>
@@ -471,13 +431,7 @@ $(document).on("click", "#check-badge", function () {
             $("#check-badge").prop("disabled", false);
             return $("#check-error").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : check_errors[status] || check_errors.error);
         }
-        let player = checked_player();
-        if (!player.completions.includes(id)) add_completion(player, id);
-        derive_data();
-        render_towers();
-        render_players();
-        render_packs();
-        if (current_tower_id == id) open_tower(id);
+        window.location.reload();
     });
 });
 
@@ -510,17 +464,6 @@ function open_tower(id) {
     render_victors("tower-victors", victors_by_tower[id], "No SCLP victors yet");
 }
 
-function level_text(xp, level_only) {
-    let level = 0;
-    let need = 175;
-    while (xp >= need) {
-        xp -= need;
-        level++;
-        need = 150 + 25 * (level + 1) ** 2;
-    }
-    return level_only ? level : `${level} (${xp}/${need})`;
-}
-
 function role(name, html = false) {
     let found = roles[name];
     if (!html) return found || "";
@@ -536,8 +479,7 @@ function add_badges(player, role) {
     let sc_level = [500, 400, 300, 200, 100, 50].find(level => player.completions.length >= level);
     if (sc_level) badges.push(sc_level);
 
-    let top = hardest(player.completions);
-    if (top >= 1100) badges.push(diff_name(top).toLowerCase());
+    if (player.hardest >= 11) badges.push(diff_name(player.hardest).toLowerCase());
 
     $("#player-name").append(badges.map(b => `<img src='/static/images/badges/${b}.png' class="badge">`).join(""));
 }
@@ -572,21 +514,19 @@ function open_player(key, rank) {
     current_player_id = player.id;
     open_page("Leaderboard", true);
     let job = role(username);
-    let counts = diff_counts[player.id];
     let sum = (a, b) => a + b;
     let percent = (got, total) => (total ? got / total * 100 : 0).toFixed(2);
-    let got_all = Object.values(counts).reduce(sum, 0);
+    let got_all = player.diff_counts.reduce(sum, 0);
     let total_all = Object.values(diff_totals).reduce(sum, 0);
 
     $("#player-name").html(`${esc(username)} ${flag_html(player.nationality)}`);
     $("#player-role").html(job ? colored(esc(job), role_colors[job]) : "");
     $("#player-xp").html(format_num(player.total_xp));
-    $("#player-level").html(level_text(player.total_xp));
+    $("#player-level").html(`${player.level} (${player.level_xp}/${player.level_need})`);
     $("#player-rank").html(`#${rank || player.rank}`);
 
-    let diff_rows = [8, 9, 10, 11, 12, 13].map(d => {
-        let diff = diff_name(d);
-        let got = counts[diff] || 0;
+    let diff_rows = diffs.slice(0, 6).map(([, diff], i) => {
+        let got = player.diff_counts[i];
         let total = diff_totals[diff] || 0;
         return `
             <tr>
@@ -611,10 +551,10 @@ function open_player(key, rank) {
     player_created_towers = created;
     render_player_creations();
     let completed_packs = packs.filter(pack => pack_victors[pack.id].includes(player.id))
-        .sort((a, b) => pack_info[a.id].rank - pack_info[b.id].rank);
+        .sort((a, b) => a.rank - b.rank);
     $("#player-packs").html(completed_packs.length ? completed_packs.map(pack => `
         <tr>
-            <td class="${diff_name(pack_info[pack.id].avg_diff)}">#${pack_info[pack.id].rank}</td>
+            <td class="${diff_name(pack.avg_diff)}">#${pack.rank}</td>
             <td>${pack_button(pack)}</td>
             ${td_right(`${format_num(pack.xp)} XP`)}
         </tr>

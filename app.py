@@ -40,7 +40,7 @@ def static_urls():
     def static_v(name):
         return f"/static/{name}?v={int(os.path.getmtime(os.path.join(app.static_folder, name)))}"
     user = session.get("user")
-    profile = user["id"] if user and any(p["id"] == user["id"] for p in data["players"]) else None
+    profile = user["id"] if user and user["id"] in data["player_by_id"] else None
     return {"static_v": static_v, "user": user, "profile": profile, "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"]}
 
 @app.route("/favicon.ico")
@@ -71,10 +71,6 @@ def my_ratings(user):
     rows = db.query("select tower_id, rating from enjoyability where user_id = %s", (int(user["id"]),)) if user else []
     return {r["tower_id"]: r["rating"] for r in rows}
 
-def my_completions(user):
-    rows = db.query("select tower_id from completions where user_id = %s", (int(user["id"]),)) if user else []
-    return [r["tower_id"] for r in rows]
-
 def load_places():
     places = {}
     for r in db.query("select tower_id, game, detail from tower_places order by tower_id, position"):
@@ -91,6 +87,15 @@ def load_db():
         load_places(),
     )
 
+def level_info(xp):
+    level = 0
+    need = 175
+    while xp >= need:
+        xp -= need
+        level += 1
+        need = 150 + 25 * (level + 1) ** 2
+    return level, xp, need
+
 def build():
     players, towers, games, scotw_points, raw_packs, places = load_db()
 
@@ -99,44 +104,46 @@ def build():
         tower["places"] = places.get(tower["id"], [])
         if tower["place_link"]:
             tower["places"].append(["Place", ""])
-    tower_by_id = {t["id"]: t for t in towers}
-
-    for p in players:
-        p["completions"] = list(set(p["completions"]))
-        p["xp"] = sum(tower_by_id[id]["xp"] for id in p["completions"] if id in tower_by_id)
-
     towers.sort(key=lambda t: (-t["difficulty"], -t["id"]))
     for rank, tower in enumerate(towers, 1):
         tower["rank"] = rank
+    tower_by_id = {t["id"]: t for t in towers}
 
     packs = parse_packs(raw_packs, tower_by_id)
+    for pack in packs:
+        scores = [round(tower_by_id[tid]["difficulty"] * 100) for tid in pack["towers"] if tid in tower_by_id]
+        pack["hardest"] = max(scores, default=0) / 100
+        pack["avg_diff"] = sum(scores) / len(scores) / 100 if scores else 0
+    for rank, pack in enumerate(sorted(packs, key=lambda p: -p["xp"]), 1):
+        pack["rank"] = rank
 
     diff_totals = {}
     for tower in towers:
         diff = diff_name(tower["difficulty"])
         diff_totals[diff] = diff_totals.get(diff, 0) + 1
 
-    victors_by_tower = {t["id"]: [] for t in towers}
-    pack_victors = {p["id"]: [] for p in packs}
-
-    player_packs = {}
+    tower_victors = dict.fromkeys(tower_by_id, 0)
+    pack_victors = {p["id"]: 0 for p in packs}
     for player in players:
         done = set(player["completions"])
+        owned = [tower_by_id[tid] for tid in done if tid in tower_by_id]
         finished = [pack for pack in packs if pack["towers"] and done.issuperset(pack["towers"])]
-        player_packs[player["id"]] = finished
-        player["total_xp"] = player["xp"] + sum(pack["xp"] for pack in finished)
+        counts = {name: 0 for limit, name in diffs}
+        for tower in owned:
+            counts[diff_name(tower["difficulty"])] += 1
+            tower_victors[tower["id"]] += 1
+        for pack in finished:
+            pack_victors[pack["id"]] += 1
+        player["completions"] = list(done)
+        player["packs"] = [pack["id"] for pack in finished]
+        player["hardest"] = max((t["difficulty"] for t in owned), default=0)
+        player["diff_counts"] = list(counts.values())
+        player["total_xp"] = sum(t["xp"] for t in owned) + sum(pack["xp"] for pack in finished)
+        player["level"], player["level_xp"], player["level_need"] = level_info(player["total_xp"])
 
     players.sort(key=lambda p: p["total_xp"], reverse=True)
     for rank, player in enumerate(players, 1):
         player["rank"] = rank
-
-    for player in players:
-        for tid in player["completions"]:
-            if tid in tower_by_id:
-                victors_by_tower[tid].append(player["id"])
-
-        for pack in player_packs[player["id"]]:
-            pack_victors[pack["id"]].append(player["id"])
 
     page = {
         "players": players,
@@ -149,18 +156,26 @@ def build():
 
     return {
         "players": players,
+        "player_by_id": {p["id"]: p for p in players},
         "towers": towers,
         "packs": packs,
-        "victors_by_tower": victors_by_tower,
+        "tower_victors": tower_victors,
         "pack_victors": pack_victors,
         "scotw_points": scotw_points,
         "script": script,
         "version": hashlib.md5(script.encode()).hexdigest()[:12],
     }
 
+build_lock = threading.Lock()
+
+def refresh():
+    global data
+    with build_lock:
+        data = build()
+
 for attempt in range(5):
     try:
-        data = build()
+        refresh()
         break
     except Exception as e:
         print(f"startup build error (attempt {attempt + 1}): {e}")
@@ -168,16 +183,23 @@ for attempt in range(5):
             raise
         time.sleep(10)
 
-def refresh():
-    global data
+def refresh_loop():
     while True:
         time.sleep(60)
         try:
-            data = build()
+            refresh()
         except Exception as e:
             print(f"refresh error: {e}")
 
-threading.Thread(target=refresh, daemon=True).start()
+threading.Thread(target=refresh_loop, daemon=True).start()
+
+def sync_user(user):
+    if not user:
+        return
+    done = {r["tower_id"] for r in db.query("select tower_id from completions where user_id = %s", (int(user["id"]),))}
+    player = data["player_by_id"].get(user["id"])
+    if done != set(player["completions"] if player else ()):
+        refresh()
 
 @app.route("/tower_data")
 def tower_data():
@@ -217,15 +239,6 @@ def refresh_bot_data():
 
 threading.Thread(target=refresh_bot_data, daemon=True).start()
 
-def level_of(xp):
-    level = 0
-    need = 175
-    while xp >= need:
-        xp -= need
-        level += 1
-        need = 150 + 25 * (level + 1) ** 2
-    return level
-
 def page_meta():
     meta = {"title": "SCLP Official", "description": "Soul Crushing Leaderboard Project"}
     user_value = request.args.get("u", "")
@@ -235,24 +248,25 @@ def page_meta():
     player = None
     if user_value:
         target = user_value.strip().lower()
-        player = next((p for p in data["players"] if p["id"] == target or p["username"].lower() == target), None)
+        player = data["player_by_id"].get(target) or next((p for p in data["players"] if p["username"].lower() == target), None)
     tower = next((t for t in data["towers"] if str(t["id"]) == tower_id), None) if tower_id else None
     pack = next((p for p in data["packs"] if p["id"] == pack_id), None) if pack_id else None
     if player:
         meta["title"] = f'{player["username"]} - SCLP'
-        meta["description"] = f'Rank #{player["rank"]} | Level {level_of(player["total_xp"])} | {player["total_xp"]:,} XP | {len(player["completions"])} SCs beaten'
+        meta["description"] = f'Rank #{player["rank"]} | Level {player["level"]} | {player["total_xp"]:,} XP | {len(player["completions"])} SCs beaten'
     elif tower:
         meta["title"] = f'{tower["name"]} - SCLP'
-        meta["description"] = f'{diff_name(tower["difficulty"])} ({tower["difficulty"]:g}) | Rank #{tower["rank"]} | {len(data["victors_by_tower"][tower["id"]])} victors'
+        meta["description"] = f'{diff_name(tower["difficulty"])} ({tower["difficulty"]:g}) | Rank #{tower["rank"]} | {data["tower_victors"][tower["id"]]} victors'
     elif pack:
         meta["title"] = f'{pack["name"]} - SCLP'
-        meta["description"] = f'{len(pack["towers"])} towers | {pack["xp"]:,} bonus XP | {len(data["pack_victors"][pack["id"]])} victors'
+        meta["description"] = f'{len(pack["towers"])} towers | {pack["xp"]:,} bonus XP | {data["pack_victors"][pack["id"]]} victors'
     return meta
 
 @app.route("/")
 def home():
     user = session.get("user")
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "ratings": load_enjoyability(), "mine": my_ratings(user), "my_completions": my_completions(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    sync_user(user)
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
 
 @app.route("/data.js")
 def data_js():
