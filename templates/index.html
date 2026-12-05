@@ -115,9 +115,9 @@
                         <table id="player-stats"></table>
 
                         <div class="player-tower-views hidden" id="player-tower-views" role="group" aria-label="Player lists">
-                            <button type="button" class="player-tower-tab active" id="player-completions-tab" aria-pressed="true" onclick="show_player_tower_view('completions')">Completions</button>
-                            <button type="button" class="player-tower-tab" id="player-packs-tab" aria-pressed="false" onclick="show_player_tower_view('packs')">Packs</button>
-                            <button type="button" class="player-tower-tab" id="player-creations-tab" aria-pressed="false" onclick="show_player_tower_view('creations')">Creations</button>
+                            <button type="button" class="player-tower-tab active" id="player-completions-tab" aria-pressed="true" data-view="completions">Completions</button>
+                            <button type="button" class="player-tower-tab" id="player-packs-tab" aria-pressed="false" data-view="packs">Packs</button>
+                            <button type="button" class="player-tower-tab" id="player-creations-tab" aria-pressed="false" data-view="creations">Creations</button>
                         </div>
                         <p class="section-heading hidden" id="player-tower-view-title">Completions</p>
                         <div class="player-creation-filters hidden" id="player-creation-filters">
@@ -188,6 +188,6 @@
 
     <script src="/data.js?v={{ version }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-    <script src="{{ static_v('js/misc.js') }}"></script>
-    <script src="{{ static_v('js/towermanager.js') }}"></script>
+    <script type="importmap">{{ js_modules | tojson }}</script>
+    <script type="module" src="{{ js_modules['/static/js/main.js'] }}"></script>
 {% endblock %}

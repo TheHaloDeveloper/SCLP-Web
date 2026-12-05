@@ -1,6 +1,7 @@
 from flask import Flask, render_template, make_response, jsonify, request, session, redirect, url_for
 from dotenv import load_dotenv
 import os
+import glob
 import json
 import math
 import hashlib
@@ -41,7 +42,8 @@ def static_urls():
         return f"/static/{name}?v={int(os.path.getmtime(os.path.join(app.static_folder, name)))}"
     user = session.get("user")
     profile = user["id"] if user and user["id"] in data["player_by_id"] else None
-    return {"static_v": static_v, "user": user, "profile": profile, "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"]}
+    js_modules = {f"/static/{path}": static_v(path) for path in sorted(os.path.relpath(f, app.static_folder) for f in glob.glob(os.path.join(app.static_folder, "js", "**", "*.js"), recursive=True))}
+    return {"static_v": static_v, "js_modules": js_modules, "user": user, "profile": profile, "nav_pages": ["Home", "Towers", "Leaderboard", "Packs", "SCoTW"]}
 
 @app.route("/favicon.ico")
 def favicon():
