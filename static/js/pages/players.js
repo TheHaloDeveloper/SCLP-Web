@@ -21,7 +21,7 @@ export function render_players() {
     let sort = read_sort("player", "xp");
     let {value, show} = columns[sort.key];
     let hide_zero = sort.sign < 0 || sort.key.startsWith("most-");
-    let ranked = sort_items(players.filter(p => !hide_zero || value(p) != 0), columns, sort, (a, b) => b.total_xp - a.total_xp);
+    let ranked = sort_items(players.filter(p => p.total_xp && (!hide_zero || value(p) != 0)), columns, sort, (a, b) => b.total_xp - a.total_xp);
 
     let search = query();
     let country = $("#country-filter").val();
@@ -34,7 +34,7 @@ export function render_players() {
 
 function add_badges(player, job) {
     let badges = [];
-    if (player.rank <= 3) badges.push(`top${player.rank}`);
+    if ([1, 2, 3].includes(player.rank)) badges.push(`top${player.rank}`);
     if (job != "" && !job.includes("Former")) badges.push("staff");
 
     let sc_level = [500, 400, 300, 200, 100, 50].find(level => player.sc >= level);
@@ -84,7 +84,7 @@ export function open_player(key, rank) {
     $("#player-role").html(job ? colored(esc(job), role_colors[job]) : "");
     $("#player-xp").html(format_num(player.total_xp));
     $("#player-level").html(`${player.level} (${player.level_xp}/${player.level_need})`);
-    $("#player-rank").html(`#${rank || player.rank}`);
+    $("#player-rank").html(player.rank ? `#${rank || player.rank}` : "Unranked");
 
     let diff_rows = diffs.slice(0, 6).map(([, diff], i) => {
         let got = player.diff_counts[i];

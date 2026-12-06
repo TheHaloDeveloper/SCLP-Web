@@ -143,7 +143,7 @@ def build():
 
     players.sort(key=lambda p: p["total_xp"], reverse=True)
     for rank, player in enumerate(players, 1):
-        player["rank"] = rank
+        player["rank"] = rank if player["total_xp"] else None
 
     victor_ids = {"tower": {tid: [] for tid in tower_by_id}, "pack": {p["id"]: [] for p in packs}}
     for player in players:
@@ -281,7 +281,7 @@ def page_meta():
     pack = next((p for p in data["packs"] if p["id"] == pack_id), None) if pack_id else None
     if player:
         meta["title"] = f'{player["username"]} - SCLP'
-        meta["description"] = f'Rank #{player["rank"]} | Level {player["level"]} | {player["total_xp"]:,} XP | {len(player["completions"])} SCs beaten'
+        meta["description"] = f'{"Rank #%d" % player["rank"] if player["rank"] else "Unranked"} | Level {player["level"]} | {player["total_xp"]:,} XP | {len(player["completions"])} SCs beaten'
     elif tower:
         meta["title"] = f'{tower["name"]} - SCLP'
         meta["description"] = f'{diff_name(tower["difficulty"])} ({tower["difficulty"]:g}) | Rank #{tower["rank"]} | {tower["victors"]} victors'
