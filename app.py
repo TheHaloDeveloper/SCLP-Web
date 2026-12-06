@@ -63,7 +63,7 @@ def parse_packs(raw, tower_by_id):
         packs.append({"id": pack["id"], "name": pack["name"], "towers": pack["towers"], "xp": final_xp})
     return sorted(packs, key=lambda p: p["xp"])
 
-tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable", "victors"]
+tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable"]
 
 def load_enjoyability(tower_id=None):
     rows = db.query("select tower_id, round(avg(rating), 1)::float8 as enjoyability, count(*)::int as votes from enjoyability where %s::int is null or tower_id = %s group by tower_id", (tower_id, tower_id))
@@ -156,14 +156,18 @@ def build():
     for pack in packs:
         pack["victors"] = len(victor_ids["pack"][pack["id"]])
 
-    page = {
-        "players": [{key: value for key, value in player.items() if key not in ("completions", "owned", "packs")} for player in players],
+    stable = {
         "towers": [{key: tower[key] for key in tower_fields if key in tower} for tower in towers],
         "games": games,
-        "packs": packs,
+        "packs": [{key: value for key, value in pack.items() if key != "victors"} for pack in packs],
         "diff_totals": diff_totals,
     }
-    script = "".join(f"{name}={json.dumps(value, separators=(',', ':'), ensure_ascii=False)};" for name, value in page.items())
+    volatile = {
+        "players": [{key: value for key, value in player.items() if key not in ("completions", "owned", "packs")} for player in players],
+        "victor_counts": {"tower": {t["id"]: t["victors"] for t in towers}, "pack": {p["id"]: p["victors"] for p in packs}},
+    }
+    script = "".join(f"{name}={json.dumps(value, separators=(',', ':'), ensure_ascii=False)};" for name, value in stable.items())
+    players_script = "".join(f"{name}={json.dumps(value, separators=(',', ':'), ensure_ascii=False)};" for name, value in volatile.items())
     player_json = {p["id"]: json.dumps({"towers": p["owned"], "packs": p["packs"]}, separators=(",", ":")) for p in players}
     victor_json = {kind: {str(key): json.dumps(ids, separators=(",", ":")) for key, ids in table.items()} for kind, table in victor_ids.items()}
 
@@ -174,9 +178,11 @@ def build():
         "packs": packs,
         "scotw_points": scotw_points,
         "script": script,
+        "players_script": players_script,
         "player_json": player_json,
         "victor_json": victor_json,
-        "version": hashlib.md5((script + "".join(player_json.values())).encode()).hexdigest()[:12],
+        "version": hashlib.md5(script.encode()).hexdigest()[:12],
+        "players_version": hashlib.md5((players_script + "".join(player_json.values())).encode()).hexdigest()[:12],
     }
 
 build_lock = threading.Lock()
@@ -279,20 +285,24 @@ def page_meta():
 def home():
     user = session.get("user")
     sync_user(user)
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "version": data["version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "players_version": data["players_version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], players_version=data["players_version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+
+def cached(body, content_type, version):
+    response = make_response(body)
+    response.headers["Content-Type"] = content_type
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == version else "no-store"
+    return response
 
 @app.route("/data.js")
 def data_js():
-    response = make_response(data["script"])
-    response.headers["Content-Type"] = "application/javascript; charset=utf-8"
-    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == data["version"] else "no-store"
-    return response
+    return cached(data["script"], "application/javascript; charset=utf-8", data["version"])
+
+@app.route("/players.js")
+def players_js():
+    return cached(data["players_script"], "application/javascript; charset=utf-8", data["players_version"])
 
 def cached_json(body):
-    response = make_response(body or "null")
-    response.headers["Content-Type"] = "application/json"
-    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == data["version"] else "no-store"
-    return response
+    return cached(body or "null", "application/json", data["players_version"])
 
 @app.route("/api/player/<player_id>.js")
 def api_player(player_id):

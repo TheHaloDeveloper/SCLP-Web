@@ -2,6 +2,7 @@
 {% block head %}
     <script type="importmap">{{ {"imports": js_modules} | tojson }}</script>
     <link rel="preload" as="script" href="/data.js?v={{ version }}">
+    <link rel="preload" as="script" href="/players.js?v={{ players_version }}">
     <link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js">
     {% for url in js_modules.values() %}<link rel="modulepreload" href="{{ url }}">
     {% endfor %}
@@ -192,6 +193,7 @@
     </script>
 
     <script src="/data.js?v={{ version }}"></script>
+    <script src="/players.js?v={{ players_version }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
     <script type="module" src="{{ js_modules['/static/js/main.js'] }}"></script>
 {% endblock %}

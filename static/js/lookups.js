@@ -1,4 +1,4 @@
-import {state, towers, players, packs, games, ratings} from "/static/js/state.js";
+import {state, towers, players, packs, games, ratings, victor_counts} from "/static/js/state.js";
 import {abbr} from "/static/js/util.js";
 import {avg_quality, avg_enjoyability} from "/static/js/ratings.js";
 
@@ -6,7 +6,8 @@ export function build_lookups() {
     state.tower_lookup = Object.fromEntries(towers.map(t => [t.id, t]));
     state.player_lookup = Object.fromEntries(players.map(p => [p.id, p]));
     state.game_lookup = Object.fromEntries(games.map(g => [g.abbr, g]));
-    for (let t of towers) Object.assign(t, ratings[t.id] || {enjoyability: null, votes: 0});
+    for (let t of towers) Object.assign(t, ratings[t.id] || {enjoyability: null, votes: 0}, {victors: victor_counts.tower[t.id] ?? 0});
+    for (let p of packs) p.victors = victor_counts.pack[p.id] ?? 0;
 
     state.tower_names = Object.fromEntries(towers.map(t => {
         let others = [...t.alternate_names, ...t.previous_names].filter(n => n.length > 1);
