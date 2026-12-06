@@ -477,10 +477,11 @@ def recheck():
             check_hits[key].pop()
             check_hits[day].pop()
         return jsonify(status=error)
-    found = sorted(row["tower_id"] for row in add_completions(user_id, towers))
+    found = {row["tower_id"] for row in add_completions(user_id, towers)}
     if found:
         refresh()
-    return jsonify(status="done", towers=found)
+    owned = [tid for tid in data["player_by_id"][user["id"]]["owned"] if tid in found] if found else []
+    return jsonify(status="done", towers=owned[:10], count=len(found))
 
 @app.route("/country", methods=["POST"])
 def set_country():

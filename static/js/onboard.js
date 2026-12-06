@@ -38,12 +38,12 @@ function request(tries = 0) {
             return;
         }
         let recheck = status == "done";
-        found = recheck && towers.length > 0;
+        found = recheck && count > 0;
         created = !recheck;
-        $("#onboard-done-title").text(recheck ? `Added ${towers.length} ${towers.length == 1 ? "completion" : "completions"}` : "Profile created");
+        $("#onboard-done-title").text(recheck ? `Added ${count} ${count == 1 ? "completion" : "completions"}` : "Profile created");
         $("#onboard-towers").html(towers.length ? towers.map(id => diff_row(state.tower_lookup[id])).join("") : empty_row("No towers found")).toggleClass("hidden", recheck && !found);
         $("#onboard-towers [data-open]").removeAttr("data-open");
-        $("#onboard-more").text(count > 10 ? `+ ${count - 10} more` : "").toggleClass("hidden", !(count > 10));
+        $("#onboard-more").text(count > 10 ? `+ ${count - 10} more` : "").toggleClass("hidden", count <= 10);
         $("#onboard-next").toggleClass("hidden", recheck);
         $("#onboard-finish").toggleClass("hidden", !recheck);
         show("done");
