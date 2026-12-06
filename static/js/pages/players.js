@@ -106,7 +106,7 @@ export function open_player(key, rank) {
     ` + diff_rows);
 
     $("#player-towers, #player-packs").empty();
-    fetch_json(`/api/player/${player.id}`).then(({towers: completed, packs: pack_ids}) => {
+    fetch_json(`/api/player/${player.id}.js`).then(({towers: completed, packs: pack_ids}) => {
         if (state.player_id != player.id) return;
         $("#player-completions-tab").text(`Completions (${completed.length})`);
         render_rows("player-towers", completed, id => diff_row(state.tower_lookup[id]));

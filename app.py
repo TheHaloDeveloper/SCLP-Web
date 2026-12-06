@@ -294,11 +294,11 @@ def cached_json(body):
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == data["version"] else "no-store"
     return response
 
-@app.route("/api/player/<player_id>")
+@app.route("/api/player/<player_id>.js")
 def api_player(player_id):
     return cached_json(data["player_json"].get(player_id))
 
-@app.route("/api/<kind>/<key>/victors")
+@app.route("/api/<kind>/<key>/victors.js")
 def api_victors(kind, key):
     return cached_json(data["victor_json"].get(kind, {}).get(key))
 

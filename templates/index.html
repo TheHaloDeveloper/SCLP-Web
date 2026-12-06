@@ -1,5 +1,10 @@
 {% extends "base.html" %}
 {% block head %}
+    <script type="importmap">{{ {"imports": js_modules} | tojson }}</script>
+    <link rel="preload" as="script" href="/data.js?v={{ version }}">
+    <link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js">
+    {% for url in js_modules.values() %}<link rel="modulepreload" href="{{ url }}">
+    {% endfor %}
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flag-icons/css/flag-icons.min.css"/>
 {% endblock %}
 {% block body %}
@@ -188,6 +193,5 @@
 
     <script src="/data.js?v={{ version }}"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.7.1/jquery.min.js"></script>
-    <script type="importmap">{{ js_modules | tojson }}</script>
     <script type="module" src="{{ js_modules['/static/js/main.js'] }}"></script>
 {% endblock %}

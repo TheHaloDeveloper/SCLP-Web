@@ -184,7 +184,7 @@ export function open_tower(id) {
     let tower_packs = packs.filter(pack => pack.towers.includes(id));
     show_info("#tower-packs", tower_packs.length ? row_html("Packs", tower_packs.map(pack => entity_link("pk", pack.id, esc(pack.name))).join(", ")) : "");
     $("#tower-victors").empty();
-    fetch_json(`/api/tower/${id}/victors`).then(ids => {
+    fetch_json(`/api/tower/${id}/victors.js`).then(ids => {
         if (state.tower_id == id) render_victors("tower-victors", ids, "No SCLP victors yet");
     });
 }

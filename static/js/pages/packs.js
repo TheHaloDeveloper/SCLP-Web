@@ -57,7 +57,7 @@ export function open_pack(id) {
     let pack_towers = pack.towers.map(tid => state.tower_lookup[tid]).filter(Boolean).sort((a, b) => a.difficulty - b.difficulty);
     $("#pack-towers").html(pack_towers.map(t => diff_row(t, state.my_done.has(t.id) ? "tower-link-done" : "tower-link")).join(""));
     $("#pack-victors").empty();
-    fetch_json(`/api/pack/${id}/victors`).then(ids => {
+    fetch_json(`/api/pack/${id}/victors.js`).then(ids => {
         if (state.pack_id == id) render_victors("pack-victors", ids, "No pack victors yet");
     });
 }
