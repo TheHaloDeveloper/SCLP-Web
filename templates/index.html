@@ -188,7 +188,7 @@
         </div>
     </div>
     {% include "footer.html" %}
-    {% if user and not profile %}
+    {% if user %}
     <div id="onboard" class="hidden">
         <div id="onboard-modal">
             <button type="button" id="onboard-close">x</button>
@@ -204,6 +204,13 @@
                 <table id="onboard-towers"></table>
                 <p id="onboard-more"></p>
                 <button type="button" class="onboard-action" id="onboard-next">Next</button>
+            </div>
+            <div id="onboard-country" class="hidden">
+                <p class="onboard-title" id="country-title"></p>
+                <input type="text" id="country-search" placeholder="Search...">
+                <div id="country-list"></div>
+                <p id="country-error" class="hidden">Something went wrong. Try again later.</p>
+                <button type="button" class="onboard-action" id="country-save"></button>
             </div>
             <div id="onboard-discord" class="hidden">
                 <p class="onboard-title">Missing completions?</p>

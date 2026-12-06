@@ -22,6 +22,8 @@ app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
 app.secret_key = hashlib.sha256(f"session-{os.environ['ROBLOX_CLIENT_SECRET']}".encode()).hexdigest()
 app.config.update(SESSION_COOKIE_SAMESITE="Lax", PERMANENT_SESSION_LIFETIME=timedelta(days=30))
 
+countries = json.load(open(os.path.join(os.path.dirname(__file__), "countries.json")))
+
 diffs = [(9, "Insane"), (10, "Extreme"), (11, "Terrifying"), (12, "Catastrophic"), (13, "Horrific"), (14, "Unreal"), (999, "Nil")]
 player_sorts = [("xp", "Level/XP"), ("completions", "SCs Beaten"), ("packs", "Packs Completed"), ("hardest", "Hardest Tower")] + [(f"most-{name.lower()}", f"{name} Towers") for limit, name in diffs[:6]]
 
@@ -297,7 +299,8 @@ def page_meta():
 def home():
     user = session.get("user")
     sync_user(user)
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "avatars": avatars, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "players_version": data["players_version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], players_version=data["players_version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    player = data["player_by_id"].get(user["id"]) if user else None
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "avatars": avatars, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "countries": countries if user else {}, "my_country": player["nationality"] if player else None, "my_done": player["owned"] if player else [], "players_version": data["players_version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], players_version=data["players_version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
 
 def cached(body, content_type, version):
     response = make_response(body)
@@ -412,6 +415,19 @@ def create_profile():
         owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
         result.update(towers=owned[:10], count=len(owned))
     return jsonify(result)
+
+@app.route("/country", methods=["POST"])
+def set_country():
+    user = session.get("user")
+    if not user:
+        return jsonify(error="Sign in to set your country."), 401
+    code = (request.get_json(silent=True) or {}).get("code")
+    if code is not None and code not in countries:
+        return jsonify(error="Invalid country."), 400
+    if not db.query("update players set nationality = %s where user_id = %s returning 1", (code, int(user["id"]))):
+        return jsonify(error="Create a profile first."), 403
+    refresh()
+    return jsonify(code=code)
 
 @app.route("/pfp")
 def pfp():

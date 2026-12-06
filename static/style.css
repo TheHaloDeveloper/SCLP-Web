@@ -200,7 +200,7 @@ p {
     flex: 11 1 0;
 }
 
-#search, #game-filter, #player-sort, #country-filter, #tower-sort, #pack-sort, #player-creation-filter {
+#search, #country-search, #game-filter, #player-sort, #country-filter, #tower-sort, #pack-sort, #player-creation-filter {
     display: inline-block;
     vertical-align: middle;
     border: 1px solid rgba(255, 255, 255, 0.06);
@@ -210,11 +210,11 @@ p {
     background: rgba(0, 0, 0, 0.3);
 }
 
-#search {
+#search, #country-search {
     padding: 0 16px;
 }
 
-#search:focus, #game-filter:focus, #player-sort:focus, #country-filter:focus, #tower-sort:focus, #pack-sort:focus, #player-creation-filter:focus, .sort-dir:focus-visible {
+#search:focus, #country-search:focus, #game-filter:focus, #player-sort:focus, #country-filter:focus, #tower-sort:focus, #pack-sort:focus, #player-creation-filter:focus, .sort-dir:focus-visible {
     outline: none;
     border-color: rgba(255, 255, 255, 0.25);
     box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.08);
@@ -685,6 +685,84 @@ p {
     flex-wrap: wrap;
     justify-content: center;
     gap: 12px;
+}
+
+#onboard-country .onboard-title {
+    margin-bottom: 18px;
+}
+
+#country-search {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    margin-bottom: 8px;
+    color: inherit;
+}
+
+#country-list {
+    position: relative;
+    height: 288px;
+    overflow-y: auto;
+    text-align: left;
+    font-size: 16px;
+}
+
+#country-list.busy {
+    opacity: 0.5;
+    pointer-events: none;
+}
+
+.country-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.country-row:hover {
+    background: rgba(255, 255, 255, 0.06);
+}
+
+.country-row.on {
+    background: #2a2d35;
+}
+
+.country-row .fi {
+    flex: none;
+}
+
+#country-empty {
+    margin: 0;
+    padding: 16px 12px;
+    color: #a0a8b0;
+}
+
+#country-error {
+    margin: 12px 0 0 0;
+    color: #ff6b6b;
+    font-size: 15px;
+}
+
+#country-save {
+    margin-top: 20px;
+    padding: 10px 22px;
+    font-size: 18px;
+    color: inherit;
+    cursor: pointer;
+}
+
+#country-save:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+#account-menu a#country-open {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
 }
 
 #footer {
