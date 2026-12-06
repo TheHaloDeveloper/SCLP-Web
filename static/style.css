@@ -609,7 +609,6 @@ body.legal-page {
 #player-stats {
     width: 100%;
     border-collapse: collapse;
-    font-variant-numeric: tabular-nums;
 }
 
 #player-stats td, #player-stats th {
