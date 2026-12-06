@@ -97,7 +97,11 @@ export function init_onboard() {
         $("#account").removeAttr("open");
         start("/create_profile");
     });
-    $("#recheck-open").on("click", () => start("/recheck"));
+    $(document).on("click", ".recheck", e => {
+        e.preventDefault();
+        $("#account").removeAttr("open");
+        start("/recheck");
+    });
     $("#onboard-retry").on("click", () => request());
     $("#onboard-finish").on("click", () => found ? location.reload() : $("#onboard").addClass("hidden"));
     $("#onboard-next").on("click", () => open_country(true));

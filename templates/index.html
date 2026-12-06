@@ -21,13 +21,13 @@
         {% include "nav.html" %}
         <div id="home-page" class="hidden">
             <h1>Soul Crushing Leaderboard Project</h1>
-            {% if profile %}<h2><a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">View your profile</a></h2>{% endif %}
+            {% if profile %}<h2><a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">View your profile</a><button type="button" class="onboard-action recheck">Re-check badges</button></h2>{% endif %}
             <div id="staff"></div>
         </div>
         <div id="towers-page" class="hidden">
             <div class="left">
                 <div class="toolbar">
-                    {% if profile %}<button type="button" id="recheck-open" class="onboard-action">Re-check badges</button>{% endif %}
+                    {% if profile %}<button type="button" class="onboard-action recheck">Re-check badges</button>{% endif %}
                     <div id="towers-search">
                         <input type="text" id="search" placeholder="Search...">
                     </div>
@@ -90,6 +90,7 @@
         <div id="leaderboard-page" class="hidden">
             <div class="left">
                 <div class="toolbar">
+                    {% if profile %}<button type="button" class="onboard-action recheck">Re-check badges</button>{% endif %}
                     <div id="players-search"></div>
                     <div class="toolbar-row">
                         {{ sort_box("player", player_sorts) }}

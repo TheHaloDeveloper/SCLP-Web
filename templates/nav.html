@@ -10,6 +10,7 @@
             <div id="account-menu">
                 {% if profile %}
                 <a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">Profile</a>
+                <a href="#" class="recheck">Re-check badges</a>
                 <a href="/?country" id="country-open">Country<span id="country-flag"></span></a>
                 {% else %}
                 <a href="/?create" id="create-profile">Create profile</a>
