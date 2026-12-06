@@ -214,6 +214,26 @@ def refresh_loop():
 
 threading.Thread(target=refresh_loop, daemon=True).start()
 
+db.query("alter table players add column if not exists badges_checked_at timestamptz")
+def recheck_loop():
+    while True:
+        start = time.time()
+        total = 1
+        try:
+            player = db.query("select user_id, (select count(*) from players) as total from players order by badges_checked_at nulls first, user_id limit 1")[0]
+            total = player["total"]
+            badges = {badge: tower["id"] for tower in db.query("select id, badges from towers where removed_at is null") for badge in tower["badges"]}
+            response = requests.post("https://api.towerstats.com/api/badges", json={"id": player["user_id"], "badges": list(badges)}, headers={"apiKey": os.getenv("TOWERSTATS_KEY")}, timeout=50).json()
+            if isinstance(response, list):
+                db.query("insert into completions (user_id, tower_id, completed_at) select %s, unnest(%s::int[]), now() on conflict do nothing", (player["user_id"], list({badges[int(badge[0])] for badge in response})))
+            if isinstance(response, list) or response.get("error") != "rate_limited":
+                db.query("update players set badges_checked_at = now() where user_id = %s", (player["user_id"],))
+        except Exception as e:
+            print(f"badge recheck error: {e}")
+        time.sleep(max(1, 86400 / total - (time.time() - start)))
+
+threading.Thread(target=recheck_loop, daemon=True).start()
+
 def sync_user(user):
     if not user:
         return
