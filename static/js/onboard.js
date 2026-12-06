@@ -10,6 +10,7 @@ let picked = null;
 let errors = {
     private: "Your Roblox inventory is private. Make it public and try again.",
     wait: "Too many attempts. Try again in a few minutes.",
+    busy: "API busy, try again in a minute.",
     error: "Something went wrong. Try again later.",
 };
 
@@ -17,13 +18,16 @@ function show(step) {
     for (let name of ["checking", "done", "country", "discord"]) $(`#onboard-${name}`).toggleClass("hidden", name != step);
 }
 
-function create() {
+function create(tries = 0) {
     show("checking");
     $("#onboard").removeClass("hidden");
-    $("#onboard-status").text("Checking your badges...");
+    $("#onboard-status").text(tries ? "Waiting for your turn..." : "Checking your badges...");
     $("#onboard-spin").removeClass("hidden");
     $("#onboard-retry").addClass("hidden");
+    let slow = setTimeout(() => $("#onboard-status").text("Waiting for your turn..."), 6000);
     fetch("/create_profile", {method: "POST"}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, towers, count}) => {
+        clearTimeout(slow);
+        if (status == "busy" && tries < 5) return setTimeout(() => create(tries + 1), 3000);
         if (status != "created" && status != "exists") {
             $("#onboard-status").text(errors[status] || errors.error);
             $("#onboard-spin").addClass("hidden");
@@ -80,7 +84,7 @@ export function init_onboard() {
         $("#account").removeAttr("open");
         create();
     });
-    $("#onboard-retry").on("click", create);
+    $("#onboard-retry").on("click", () => create());
     $("#onboard-next").on("click", () => open_country(true));
     $("#country-open").on("click", e => {
         e.preventDefault();

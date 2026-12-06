@@ -17,6 +17,7 @@ let columns = {
 let check_errors = {
     missing: "Badge not found.",
     private: "Your inventory is private.",
+    busy: "API busy, try again in a minute.",
     error: "Could not check. Try again later.",
 };
 
@@ -145,15 +146,24 @@ function init_actions() {
     });
 
     $(document).on("click", "#check-badge", function () {
-        let id = state.tower_id;
         $(this).prop("disabled", true);
-        fetch("/check_tower", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tower_id: id})}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, seconds}) => {
-            if (status != "added" && status != "have") {
-                $("#check-badge").prop("disabled", false);
-                return $("#check-error").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : check_errors[status] || check_errors.error);
-            }
-            window.location.reload();
-        });
+        check_badge(state.tower_id);
+    });
+}
+
+function check_badge(id, tries = 0) {
+    let slow = setTimeout(() => $("#check-error").text("Waiting for your turn..."), 6000);
+    fetch("/check_tower", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tower_id: id})}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, seconds}) => {
+        clearTimeout(slow);
+        if (status == "busy" && tries < 5) {
+            $("#check-error").text("Waiting for your turn...");
+            return setTimeout(() => check_badge(id, tries + 1), 3000);
+        }
+        if (status != "added" && status != "have") {
+            $("#check-badge").prop("disabled", false);
+            return $("#check-error").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : check_errors[status] || check_errors.error);
+        }
+        window.location.reload();
     });
 }
 
