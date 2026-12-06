@@ -14,13 +14,6 @@ let columns = {
     length: {value: t => t.length, show: t => `${t.length}+`, has: t => t.length},
 };
 
-let check_errors = {
-    missing: "Badge not found.",
-    private: "Your inventory is private.",
-    busy: "API busy, try again in a minute.",
-    error: "Could not check. Try again later.",
-};
-
 let creators_expanded = false;
 
 function diff_range() {
@@ -120,7 +113,6 @@ function render_tower_creators(creators) {
 function render_enjoyability(tower) {
     let player = checked_player();
     show_info("#tower-enjoyability", row_html("Enjoyability", `${enjoyability_span(tower_enjoyability(tower))} (${tower.votes == 1 ? "1 vote" : `${tower.votes || "no"} votes`})`));
-    show_info("#tower-check", player && tower.checkable && !state.my_done.has(tower.id) ? `<span class="label">Badge</span><span><button id="check-badge">Check</button> <span id="check-error"></span></span>` : "");
     show_info("#tower-rating", player && state.my_done.has(tower.id) ? row_html("Your rating", `<input type="number" id="my-rating" min="0" max="100" value="${mine[tower.id] ?? ""}"> <button id="rating-save">Save</button> <span id="rating-error"></span>`) : "");
 }
 
@@ -143,27 +135,6 @@ function init_actions() {
             for (let p of packs) state.pack_info[p.id].avg_enjoyability = avg_enjoyability(p.towers);
             render_enjoyability(tower);
         });
-    });
-
-    $(document).on("click", "#check-badge", function () {
-        $(this).prop("disabled", true);
-        check_badge(state.tower_id);
-    });
-}
-
-function check_badge(id, tries = 0) {
-    let slow = setTimeout(() => $("#check-error").text("Waiting for your turn..."), 6000);
-    fetch("/check_tower", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({tower_id: id})}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, seconds}) => {
-        clearTimeout(slow);
-        if (status == "busy" && tries < 5) {
-            $("#check-error").text("Waiting for your turn...");
-            return setTimeout(() => check_badge(id, tries + 1), 3000);
-        }
-        if (status != "added" && status != "have") {
-            $("#check-badge").prop("disabled", false);
-            return $("#check-error").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : check_errors[status] || check_errors.error);
-        }
-        window.location.reload();
     });
 }
 

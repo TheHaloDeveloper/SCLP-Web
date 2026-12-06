@@ -65,7 +65,7 @@ def parse_packs(raw, tower_by_id):
         packs.append({"id": pack["id"], "name": pack["name"], "towers": pack["towers"], "xp": final_xp})
     return sorted(packs, key=lambda p: p["xp"])
 
-tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable"]
+tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names"]
 
 def load_enjoyability(tower_id=None):
     rows = db.query("select tower_id, round(avg(rating), 1)::float8 as enjoyability, count(*)::int as votes from enjoyability where %s::int is null or tower_id = %s group by tower_id", (tower_id, tower_id))
@@ -84,7 +84,7 @@ def load_places():
 def load_db():
     return (
         [{"id": str(r["user_id"]), "username": r["username"], "nationality": r["nationality"], "completions": r["completions"]} for r in db.query("select p.username, p.user_id, p.nationality, coalesce(array_agg(c.tower_id) filter (where c.tower_id is not null), '{}') as completions from players p left join completions c using (user_id) group by p.user_id order by p.user_id")],
-        db.query("select id, name, difficulty::float8 as difficulty, place_link, quality, length, creators, alternate_names, previous_names, cardinality(badges) > 0 as checkable from towers where removed_at is null"),
+        db.query("select id, name, difficulty::float8 as difficulty, place_link, quality, length, creators, alternate_names, previous_names from towers where removed_at is null"),
         db.query("select abbr, name, link from games order by lower(abbr)"),
         db.query("select user_id::text as id, sum(tickets)::int as points from scotw_awards group by user_id"),
         [{"id": str(p["id"]), "name": p["name"], "towers": p["tower_ids"]} for p in db.query("select id, name, tower_ids from packs")],
@@ -214,13 +214,12 @@ def refresh_loop():
 
 threading.Thread(target=refresh_loop, daemon=True).start()
 
-db.query("alter table players add column if not exists badges_checked_at timestamptz")
 check_hits = {}
 
-def check_wait(key):
+def check_wait(key, limit, window):
     now = time.time()
-    check_hits[key] = [t for t in check_hits.get(key, []) if now - t < 600]
-    return 600 - (now - check_hits[key][0]) if len(check_hits[key]) >= 2 else 0
+    check_hits[key] = [t for t in check_hits.get(key, []) if now - t < window]
+    return window - (now - check_hits[key][0]) if len(check_hits[key]) >= limit else 0
 
 def badge_map():
     return {badge: tower["id"] for tower in db.query("select id, badges from towers where removed_at is null") for badge in tower["badges"]}
@@ -233,25 +232,6 @@ def fetch_badges(user_id, badge_ids):
 
 def add_completions(user_id, tower_ids):
     return db.query("insert into completions (user_id, tower_id, completed_at) select %s, unnest(%s::int[]), now() on conflict do nothing returning tower_id", (user_id, list(tower_ids)))
-
-def recheck_loop():
-    while True:
-        start = time.time()
-        total = 1
-        try:
-            player = db.query("select user_id, (select count(*) from players) as total from players order by badges_checked_at nulls first, user_id limit 1")[0]
-            total = player["total"]
-            badges = badge_map()
-            response, error = fetch_badges(player["user_id"], list(badges))
-            if not error:
-                add_completions(player["user_id"], {badges[int(badge[0])] for badge in response})
-            if error != "busy":
-                db.query("update players set badges_checked_at = now() where user_id = %s", (player["user_id"],))
-        except Exception as e:
-            print(f"badge recheck error: {e}")
-        time.sleep(max(1, 86400 / total - (time.time() - start)))
-
-threading.Thread(target=recheck_loop, daemon=True).start()
 
 def refresh_names_loop():
     while True:
@@ -440,35 +420,13 @@ def set_enjoyability():
         return jsonify(error="Beat this tower to rate it."), 403
     return jsonify(load_enjoyability(tower_id).get(tower_id, {"enjoyability": None, "votes": 0}))
 
-@app.route("/check_tower", methods=["POST"])
-def check_tower():
-    user = session.get("user")
-    if not user:
-        return jsonify(status="error"), 401
-    tower_id = (request.get_json(silent=True) or {}).get("tower_id")
-    if type(tower_id) is not int:
-        return jsonify(status="error"), 400
-    user_id = int(user["id"])
-    if not db.query("select 1 from players where user_id = %s", (user_id,)):
-        return jsonify(status="noprofile")
-    wait = check_wait(("check", user_id))
-    if wait:
-        return jsonify(status="wait", seconds=int(wait))
-    tower_badges = [badge for badge, tower in badge_map().items() if tower == tower_id]
-    if not tower_badges:
-        return jsonify(status="nobadge")
-    check_hits[("check", user_id)].append(time.time())
+def scan_towers(user_id):
+    badges = badge_map()
     try:
-        response, error = fetch_badges(user_id, tower_badges)
+        response, error = fetch_badges(user_id, list(badges))
     except (requests.RequestException, ValueError):
-        error = "error"
-    if error:
-        if error == "busy":
-            check_hits[("check", user_id)].pop()
-        return jsonify(status=error)
-    if not any(int(badge[0]) in tower_badges for badge in response):
-        return jsonify(status="missing")
-    return jsonify(status="added" if add_completions(user_id, [tower_id]) else "have")
+        return None, "error"
+    return None if error else {badges[int(badge[0])] for badge in response}, error
 
 @app.route("/create_profile", methods=["POST"])
 def create_profile():
@@ -478,26 +436,46 @@ def create_profile():
     user_id = int(user["id"])
     result = {"status": "exists"}
     if not db.query("select 1 from players where user_id = %s", (user_id,)):
-        wait = check_wait(("create", user_id))
+        key = ("create", user_id)
+        wait = check_wait(key, 2, 600)
         if wait:
             return jsonify(status="wait", seconds=int(wait))
-        check_hits[("create", user_id)].append(time.time())
-        badges = badge_map()
-        try:
-            response, error = fetch_badges(user_id, list(badges))
-        except (requests.RequestException, ValueError):
-            error = "error"
+        check_hits[key].append(time.time())
+        towers, error = scan_towers(user_id)
         if error:
             if error == "busy":
-                check_hits[("create", user_id)].pop()
+                check_hits[key].pop()
             return jsonify(status=error)
-        db.query("insert into players (user_id, username, badges_checked_at) values (%s, %s, now()) on conflict do nothing", (user_id, user["name"]))
-        add_completions(user_id, {badges[int(badge[0])] for badge in response})
+        db.query("insert into players (user_id, username) values (%s, %s) on conflict do nothing", (user_id, user["name"]))
+        add_completions(user_id, towers)
         result = {"status": "created"}
     refresh()
     owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
     result.update(towers=owned[:10], count=len(owned))
     return jsonify(result)
+
+@app.route("/recheck", methods=["POST"])
+def recheck():
+    user = session.get("user")
+    if not user:
+        return jsonify(status="error"), 401
+    user_id = int(user["id"])
+    if not db.query("select 1 from players where user_id = %s", (user_id,)):
+        return jsonify(status="noprofile")
+    key = ("recheck", user_id)
+    wait = check_wait(key, 1, 300)
+    if wait:
+        return jsonify(status="wait", seconds=int(wait))
+    check_hits[key].append(time.time())
+    towers, error = scan_towers(user_id)
+    if error:
+        if error == "busy":
+            check_hits[key].pop()
+        return jsonify(status=error)
+    found = sorted(row["tower_id"] for row in add_completions(user_id, towers))
+    if found:
+        refresh()
+    return jsonify(status="done", towers=found)
 
 @app.route("/country", methods=["POST"])
 def set_country():

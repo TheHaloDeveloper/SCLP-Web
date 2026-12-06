@@ -667,6 +667,10 @@ p {
     text-decoration: none;
 }
 
+#onboard-towers.hidden ~ #onboard-finish {
+    margin-top: 24px;
+}
+
 #onboard-more {
     margin: -16px 0 24px 4px;
     color: #a0a8b0;
@@ -1107,6 +1111,19 @@ body.legal-page {
     display: contents;
 }
 
+#recheck-open {
+    flex: 1 1 100%;
+    padding: 8px 24px;
+    background: #e8eaee;
+    border-color: #e8eaee;
+    color: #14161a;
+    font-size: 16px;
+}
+
+#recheck-open:hover {
+    background: #fff;
+}
+
 .toolbar > div:has(.range) {
     flex: 1 1 100%;
 }
@@ -1154,7 +1171,7 @@ body.legal-page {
     gap: 8px;
 }
 
-.diff-text, #my-rating, #rating-save, #check-badge {
+.diff-text, #my-rating, #rating-save {
     width: 64px;
     height: 28px;
     padding: 0 8px;
@@ -1163,11 +1180,6 @@ body.legal-page {
     background: rgba(0, 0, 0, 0.3);
     font-size: 16px;
     text-align: center;
-}
-
-#check-badge {
-    width: auto;
-    padding: 0 12px;
 }
 
 #my-rating {

@@ -27,6 +27,7 @@
         <div id="towers-page" class="hidden">
             <div class="left">
                 <div class="toolbar">
+                    {% if profile %}<button type="button" id="recheck-open" class="onboard-action">Re-check badges</button>{% endif %}
                     <div id="towers-search">
                         <input type="text" id="search" placeholder="Search...">
                     </div>
@@ -76,7 +77,6 @@
                         <p class="row"><span class="label">Completion XP</span><span id="tower-xp"></span></p>
                         <p class="row" id="tower-quality"></p>
                         <p class="row" id="tower-enjoyability"></p>
-                        <p class="row" id="tower-check"></p>
                         <p class="row" id="tower-rating"></p>
                         <p class="row" id="tower-length"></p>
                         <p class="row" id="tower-packs"></p>
@@ -196,10 +196,11 @@
                 <button type="button" class="onboard-action hidden" id="onboard-retry">Try again</button>
             </div>
             <div id="onboard-done" class="hidden">
-                <p class="onboard-title">Profile created</p>
+                <p class="onboard-title" id="onboard-done-title">Profile created</p>
                 <table id="onboard-towers"></table>
                 <p id="onboard-more"></p>
                 <button type="button" class="onboard-action" id="onboard-next">Next</button>
+                <button type="button" class="onboard-action hidden" id="onboard-finish">Close</button>
             </div>
             <div id="onboard-country" class="hidden">
                 <p class="onboard-title" id="country-title"></p>

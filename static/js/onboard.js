@@ -9,37 +9,49 @@ let picked = null;
 
 let errors = {
     private: "Your Roblox inventory is private. Make it public and try again.",
-    wait: "Too many attempts. Try again in a few minutes.",
-    busy: "API busy, try again in a minute.",
+    busy: "Busy right now. Try again in a minute.",
     error: "Something went wrong. Try again later.",
 };
+
+let path = "/create_profile";
+let found = false;
 
 function show(step) {
     for (let name of ["checking", "done", "country", "discord"]) $(`#onboard-${name}`).toggleClass("hidden", name != step);
 }
 
-function create(tries = 0) {
+function request(tries = 0) {
     show("checking");
     $("#onboard").removeClass("hidden");
     $("#onboard-status").text(tries ? "Waiting for your turn..." : "Checking your badges...");
     $("#onboard-spin").removeClass("hidden");
     $("#onboard-retry").addClass("hidden");
     let slow = setTimeout(() => $("#onboard-status").text("Waiting for your turn..."), 6000);
-    fetch("/create_profile", {method: "POST"}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, towers, count}) => {
+    fetch(path, {method: "POST"}).then(r => r.json()).catch(() => ({status: "error"})).then(({status, towers, count, seconds}) => {
         clearTimeout(slow);
-        if (status == "busy" && tries < 5) return setTimeout(() => create(tries + 1), 3000);
-        if (status != "created" && status != "exists") {
-            $("#onboard-status").text(errors[status] || errors.error);
+        if (status == "busy" && tries < 5) return setTimeout(() => request(tries + 1), 3000);
+        if (status != "created" && status != "exists" && status != "done") {
+            $("#onboard-status").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : errors[status] || errors.error);
             $("#onboard-spin").addClass("hidden");
             $("#onboard-retry").toggleClass("hidden", status == "wait");
             return;
         }
-        created = true;
-        $("#onboard-towers").html(towers.length ? towers.map(id => diff_row(state.tower_lookup[id])).join("") : empty_row("No towers found"));
+        let recheck = status == "done";
+        found = recheck && towers.length > 0;
+        created = !recheck;
+        $("#onboard-done-title").text(recheck ? `Added ${towers.length} ${towers.length == 1 ? "completion" : "completions"}` : "Profile created");
+        $("#onboard-towers").html(towers.length ? towers.map(id => diff_row(state.tower_lookup[id])).join("") : empty_row("No towers found")).toggleClass("hidden", recheck && !found);
         $("#onboard-towers [data-open]").removeAttr("data-open");
-        $("#onboard-more").text(count > 10 ? `+ ${count - 10} more` : "").toggleClass("hidden", count <= 10);
+        $("#onboard-more").text(count > 10 ? `+ ${count - 10} more` : "").toggleClass("hidden", !(count > 10));
+        $("#onboard-next").toggleClass("hidden", recheck);
+        $("#onboard-finish").toggleClass("hidden", !recheck);
         show("done");
     });
+}
+
+function start(next) {
+    path = next;
+    request();
 }
 
 function country_button() {
@@ -82,9 +94,11 @@ export function init_onboard() {
     $("#create-profile").on("click", e => {
         e.preventDefault();
         $("#account").removeAttr("open");
-        create();
+        start("/create_profile");
     });
-    $("#onboard-retry").on("click", () => create());
+    $("#recheck-open").on("click", () => start("/recheck"));
+    $("#onboard-retry").on("click", () => request());
+    $("#onboard-finish").on("click", () => found ? location.reload() : $("#onboard").addClass("hidden"));
     $("#onboard-next").on("click", () => open_country(true));
     $("#country-open").on("click", e => {
         e.preventDefault();
@@ -104,8 +118,8 @@ export function init_onboard() {
     });
     $("#country-save").on("click", save_country);
     $("#country-flag").addClass(my_country ? `fi fi-${my_country}` : "");
-    $("#onboard-close").on("click", () => created ? location.assign("/?page=home") : $("#onboard").addClass("hidden"));
+    $("#onboard-close").on("click", () => created ? location.assign("/?page=home") : found ? location.reload() : $("#onboard").addClass("hidden"));
     let params = new URLSearchParams(location.search);
-    if (params.has("create") && $("#create-profile").length) create();
+    if (params.has("create") && $("#create-profile").length) start("/create_profile");
     if (params.has("country") && $("#country-open").length) open_country(false);
 }
