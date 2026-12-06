@@ -215,6 +215,25 @@ def refresh_loop():
 threading.Thread(target=refresh_loop, daemon=True).start()
 
 db.query("alter table players add column if not exists badges_checked_at timestamptz")
+check_hits = {}
+
+def check_wait(key):
+    now = time.time()
+    check_hits[key] = [t for t in check_hits.get(key, []) if now - t < 600]
+    return 600 - (now - check_hits[key][0]) if len(check_hits[key]) >= 2 else 0
+
+def badge_map():
+    return {badge: tower["id"] for tower in db.query("select id, badges from towers where removed_at is null") for badge in tower["badges"]}
+
+def fetch_badges(user_id, badge_ids):
+    response = requests.post("https://api.towerstats.com/api/badges", json={"id": user_id, "badges": badge_ids}, headers={"apiKey": os.getenv("TOWERSTATS_KEY")}, timeout=50).json()
+    if isinstance(response, list):
+        return response, None
+    return None, {"private": "private", "rate_limited": "busy"}.get(response.get("error"), "error")
+
+def add_completions(user_id, tower_ids):
+    return db.query("insert into completions (user_id, tower_id, completed_at) select %s, unnest(%s::int[]), now() on conflict do nothing returning tower_id", (user_id, list(tower_ids)))
+
 def recheck_loop():
     while True:
         start = time.time()
@@ -222,17 +241,35 @@ def recheck_loop():
         try:
             player = db.query("select user_id, (select count(*) from players) as total from players order by badges_checked_at nulls first, user_id limit 1")[0]
             total = player["total"]
-            badges = {badge: tower["id"] for tower in db.query("select id, badges from towers where removed_at is null") for badge in tower["badges"]}
-            response = requests.post("https://api.towerstats.com/api/badges", json={"id": player["user_id"], "badges": list(badges)}, headers={"apiKey": os.getenv("TOWERSTATS_KEY")}, timeout=50).json()
-            if isinstance(response, list):
-                db.query("insert into completions (user_id, tower_id, completed_at) select %s, unnest(%s::int[]), now() on conflict do nothing", (player["user_id"], list({badges[int(badge[0])] for badge in response})))
-            if isinstance(response, list) or response.get("error") != "rate_limited":
+            badges = badge_map()
+            response, error = fetch_badges(player["user_id"], list(badges))
+            if not error:
+                add_completions(player["user_id"], {badges[int(badge[0])] for badge in response})
+            if error != "busy":
                 db.query("update players set badges_checked_at = now() where user_id = %s", (player["user_id"],))
         except Exception as e:
             print(f"badge recheck error: {e}")
         time.sleep(max(1, 86400 / total - (time.time() - start)))
 
 threading.Thread(target=recheck_loop, daemon=True).start()
+
+def refresh_names_loop():
+    while True:
+        try:
+            ids = [row["user_id"] for row in db.query("select user_id from players order by name_checked_at nulls first, user_id limit 300")]
+            for i in range(0, len(ids), 100):
+                batch = ids[i:i + 100]
+                response = requests.post("https://users.roblox.com/v1/users", json={"userIds": batch, "excludeBannedUsers": False}, timeout=10)
+                if response.status_code != 200:
+                    break
+                names = {user["id"]: user["name"] for user in response.json().get("data", [])}
+                db.query("update players p set username = coalesce(v.name, p.username), name_checked_at = now() from unnest(%s::bigint[], %s::text[]) as v(id, name) where p.user_id = v.id", (batch, [names.get(user_id) for user_id in batch]))
+                time.sleep(2)
+        except Exception as e:
+            print(f"name refresh error: {e}")
+        time.sleep(3600)
+
+threading.Thread(target=refresh_names_loop, daemon=True).start()
 
 def sync_user(user):
     if not user:
@@ -403,14 +440,6 @@ def set_enjoyability():
         return jsonify(error="Beat this tower to rate it."), 403
     return jsonify(load_enjoyability(tower_id).get(tower_id, {"enjoyability": None, "votes": 0}))
 
-def bot_post(path, body):
-    try:
-        response = requests.post(f"http://127.0.0.1:8082/{path}", json=body, headers={"X-Secret": os.getenv("CHECK_SECRET")}, timeout=60)
-        response.raise_for_status()
-        return response.json()
-    except (requests.RequestException, ValueError):
-        return None
-
 @app.route("/check_tower", methods=["POST"])
 def check_tower():
     user = session.get("user")
@@ -419,21 +448,55 @@ def check_tower():
     tower_id = (request.get_json(silent=True) or {}).get("tower_id")
     if type(tower_id) is not int:
         return jsonify(status="error"), 400
-    result = bot_post("check", {"user_id": int(user["id"]), "tower_id": tower_id})
-    return jsonify(result) if result else (jsonify(status="error"), 502)
+    user_id = int(user["id"])
+    if not db.query("select 1 from players where user_id = %s", (user_id,)):
+        return jsonify(status="noprofile")
+    wait = check_wait(("check", user_id))
+    if wait:
+        return jsonify(status="wait", seconds=int(wait))
+    tower_badges = [badge for badge, tower in badge_map().items() if tower == tower_id]
+    if not tower_badges:
+        return jsonify(status="nobadge")
+    check_hits[("check", user_id)].append(time.time())
+    try:
+        response, error = fetch_badges(user_id, tower_badges)
+    except (requests.RequestException, ValueError):
+        error = "error"
+    if error:
+        if error == "busy":
+            check_hits[("check", user_id)].pop()
+        return jsonify(status=error)
+    if not any(int(badge[0]) in tower_badges for badge in response):
+        return jsonify(status="missing")
+    return jsonify(status="added" if add_completions(user_id, [tower_id]) else "have")
 
 @app.route("/create_profile", methods=["POST"])
 def create_profile():
     user = session.get("user")
     if not user:
         return jsonify(status="error"), 401
-    result = bot_post("create_profile", {"user_id": int(user["id"]), "username": user["name"]})
-    if not result:
-        return jsonify(status="error"), 502
-    if result["status"] in ("created", "exists"):
-        refresh()
-        owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
-        result.update(towers=owned[:10], count=len(owned))
+    user_id = int(user["id"])
+    result = {"status": "exists"}
+    if not db.query("select 1 from players where user_id = %s", (user_id,)):
+        wait = check_wait(("create", user_id))
+        if wait:
+            return jsonify(status="wait", seconds=int(wait))
+        check_hits[("create", user_id)].append(time.time())
+        badges = badge_map()
+        try:
+            response, error = fetch_badges(user_id, list(badges))
+        except (requests.RequestException, ValueError):
+            error = "error"
+        if error:
+            if error == "busy":
+                check_hits[("create", user_id)].pop()
+            return jsonify(status=error)
+        db.query("insert into players (user_id, username, badges_checked_at) values (%s, %s, now()) on conflict do nothing", (user_id, user["name"]))
+        add_completions(user_id, {badges[int(badge[0])] for badge in response})
+        result = {"status": "created"}
+    refresh()
+    owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
+    result.update(towers=owned[:10], count=len(owned))
     return jsonify(result)
 
 @app.route("/country", methods=["POST"])
