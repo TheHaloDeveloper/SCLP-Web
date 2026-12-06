@@ -1,13 +1,14 @@
-import {state, towers, packs, games, mine, victors, checked_player, find_player} from "/static/js/state.js";
+import {state, towers, packs, games, mine, checked_player, find_player} from "/static/js/state.js";
 import {esc, abbr, diff_name, diff_span, format_num, sub_range} from "/static/js/util.js";
 import {QUALITY_ORDER, quality_span, enjoyability_span, tower_enjoyability, avg_enjoyability} from "/static/js/ratings.js";
 import {td_right, tower_row, render_rows, render_victors, entity_link} from "/static/js/table.js";
+import {fetch_json} from "/static/js/api.js";
 import {open_page, openers, searches, query} from "/static/js/router.js";
 import {read_sort, sort_items, bind_sort} from "/static/js/sort.js";
 
 let columns = {
     difficulty: {value: t => -t.rank, show: t => diff_span(t.difficulty)},
-    victors: {value: t => victors(t.id), show: t => victors(t.id)},
+    victors: {value: t => t.victors, show: t => t.victors},
     quality: {value: t => -QUALITY_ORDER[t.quality], show: t => quality_span(t.quality), has: t => t.quality != null},
     enjoyability: {value: tower_enjoyability, show: t => enjoyability_span(tower_enjoyability(t)), has: t => tower_enjoyability(t) != null},
     length: {value: t => t.length, show: t => `${t.length}+`, has: t => t.length},
@@ -30,12 +31,10 @@ export function render_towers() {
     let search = query();
     let place = $("#game-filter").val();
     let [low, high] = diff_range();
-    let player = checked_player();
-    let done_towers = new Set(player ? player.completions : []);
 
     let matches = towers.filter(t => state.tower_names[t.id].some(name => name.includes(search)) && t.difficulty >= low && t.difficulty <= high && (!place || t.places.some(p => p[0] == place)));
     let sorted = sort_items(matches, columns, sort, (a, b, sign) => sign * (b.rank - a.rank));
-    render_rows("towers-table", sorted, t => tower_row(t, td_right(columns[sort.key].show(t)), done_towers.has(t.id) ? "tower-link-done" : "tower-link", `data-id="${t.id}"`));
+    render_rows("towers-table", sorted, t => tower_row(t, td_right(columns[sort.key].show(t)), state.my_done.has(t.id) ? "tower-link-done" : "tower-link", `data-id="${t.id}"`));
 }
 
 function range_color(value) {
@@ -120,8 +119,8 @@ function render_tower_creators(creators) {
 function render_enjoyability(tower) {
     let player = checked_player();
     show_info("#tower-enjoyability", row_html("Enjoyability", `${enjoyability_span(tower_enjoyability(tower))} (${tower.votes == 1 ? "1 vote" : `${tower.votes || "no"} votes`})`));
-    show_info("#tower-check", player && tower.checkable && !player.completions.includes(tower.id) ? `<span class="label">Badge</span><span><button id="check-badge">Check</button> <span id="check-error"></span></span>` : "");
-    show_info("#tower-rating", player && player.completions.includes(tower.id) ? row_html("Your rating", `<input type="number" id="my-rating" min="0" max="100" value="${mine[tower.id] ?? ""}"> <button id="rating-save">Save</button> <span id="rating-error"></span>`) : "");
+    show_info("#tower-check", player && tower.checkable && !state.my_done.has(tower.id) ? `<span class="label">Badge</span><span><button id="check-badge">Check</button> <span id="check-error"></span></span>` : "");
+    show_info("#tower-rating", player && state.my_done.has(tower.id) ? row_html("Your rating", `<input type="number" id="my-rating" min="0" max="100" value="${mine[tower.id] ?? ""}"> <button id="rating-save">Save</button> <span id="rating-error"></span>`) : "");
 }
 
 function init_actions() {
@@ -178,13 +177,16 @@ export function open_tower(id) {
     $("#tower-rank").html(tower.rank);
     show_info("#tower-creator", tower.creators.length ? row_html("Creators", render_tower_creators(tower.creators)) : "");
     $("#tower-xp").html(tower.xp);
-    $("#tower-victor-count").html(victors(id));
+    $("#tower-victor-count").html(tower.victors);
     show_info("#tower-quality", tower.quality ? row_html("Quality", quality_span(tower.quality)) : "");
     render_enjoyability(tower);
     show_info("#tower-length", tower.length ? row_html("Length", `${tower.length}+ minutes`) : "");
     let tower_packs = packs.filter(pack => pack.towers.includes(id));
     show_info("#tower-packs", tower_packs.length ? row_html("Packs", tower_packs.map(pack => entity_link("pk", pack.id, esc(pack.name))).join(", ")) : "");
-    render_victors("tower-victors", state.victors_by_tower[id], "No SCLP victors yet");
+    $("#tower-victors").empty();
+    fetch_json(`/api/tower/${id}/victors`).then(ids => {
+        if (state.tower_id == id) render_victors("tower-victors", ids, "No SCLP victors yet");
+    });
 }
 
 export function init_towers() {

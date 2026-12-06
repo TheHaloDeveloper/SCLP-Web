@@ -1,13 +1,14 @@
 import {state, players, packs, diffs, diff_totals, towers, find_player, role_colors} from "/static/js/state.js";
 import {esc, colored, diff_name, diff_span, format_num} from "/static/js/util.js";
 import {td_right, player_row, pack_button, diff_row, empty_row, render_rows, role} from "/static/js/table.js";
+import {fetch_json} from "/static/js/api.js";
 import {open_page, openers, searches, query} from "/static/js/router.js";
 import {read_sort, sort_items, bind_sort} from "/static/js/sort.js";
 
 let columns = {
     xp: {value: p => p.total_xp, show: p => `Level ${p.level}`},
-    completions: {value: p => p.completions.length, show: p => `${p.completions.length} SCs`},
-    packs: {value: p => p.packs.length, show: p => `${p.packs.length} Packs`},
+    completions: {value: p => p.sc, show: p => `${p.sc} SCs`},
+    packs: {value: p => p.pack_count, show: p => `${p.pack_count} Packs`},
     hardest: {value: p => p.hardest, show: p => diff_span(p.hardest)},
 };
 for (let [i, [, name]] of diffs.slice(0, 6).entries()) {
@@ -36,7 +37,7 @@ function add_badges(player, job) {
     if (player.rank <= 3) badges.push(`top${player.rank}`);
     if (job != "" && !job.includes("Former")) badges.push("staff");
 
-    let sc_level = [500, 400, 300, 200, 100, 50].find(level => player.completions.length >= level);
+    let sc_level = [500, 400, 300, 200, 100, 50].find(level => player.sc >= level);
     if (sc_level) badges.push(sc_level);
 
     if (player.hardest >= 11) badges.push(diff_name(player.hardest).toLowerCase());
@@ -104,28 +105,30 @@ export function open_player(key, rank) {
         </tr>
     ` + diff_rows);
 
-    let completed = state.player_towers[player.id];
-    render_rows("player-towers", completed, id => diff_row(state.tower_lookup[id]));
-    created_towers = towers.filter(t => t.creators.some(creator => creator.toLowerCase() == username.toLowerCase()))
-        .sort((a, b) => b.difficulty - a.difficulty || a.rank - b.rank);
+    $("#player-towers, #player-packs").empty();
+    fetch_json(`/api/player/${player.id}`).then(({towers: completed, packs: pack_ids}) => {
+        if (state.player_id != player.id) return;
+        $("#player-completions-tab").text(`Completions (${completed.length})`);
+        render_rows("player-towers", completed, id => diff_row(state.tower_lookup[id]));
+        let completed_packs = packs.filter(pack => pack_ids.includes(pack.id)).sort((a, b) => a.rank - b.rank);
+        $("#player-packs").html(completed_packs.length ? completed_packs.map(pack => `
+            <tr>
+                <td class="${diff_name(pack.avg_diff)}">#${pack.rank}</td>
+                <td>${pack_button(pack)}</td>
+                ${td_right(`${format_num(pack.xp)} XP`)}
+            </tr>
+        `).join("") : empty_row("No packs completed"));
+    });
+    created_towers = towers.filter(t => t.creators.some(creator => creator.toLowerCase() == username.toLowerCase())).sort((a, b) => b.difficulty - a.difficulty || a.rank - b.rank);
     render_creations();
-    let completed_packs = packs.filter(pack => state.pack_victors[pack.id].includes(player.id))
-        .sort((a, b) => a.rank - b.rank);
-    $("#player-packs").html(completed_packs.length ? completed_packs.map(pack => `
-        <tr>
-            <td class="${diff_name(pack.avg_diff)}">#${pack.rank}</td>
-            <td>${pack_button(pack)}</td>
-            ${td_right(`${format_num(pack.xp)} XP`)}
-        </tr>
-    `).join("") : empty_row("No packs completed"));
-    $("#player-completions-tab").text(`Completions (${completed.length})`);
-    $("#player-packs-tab").text(`Packs (${completed_packs.length})`);
+    $("#player-completions-tab").text(`Completions (${player.sc})`);
+    $("#player-packs-tab").text(`Packs (${player.pack_count})`);
     $("#player-creations-tab").text(`Creations (${created_towers.length})`);
-    let has_tabs = created_towers.length > 0 || completed_packs.length > 0;
+    let has_tabs = created_towers.length > 0 || player.pack_count > 0;
     $("#player-tower-view-title").toggleClass("hidden", has_tabs);
     $("#player-tower-views").toggleClass("hidden", !has_tabs);
     $("#player-completions-tab").toggleClass("hidden", !has_tabs);
-    $("#player-packs-tab").toggleClass("hidden", completed_packs.length == 0);
+    $("#player-packs-tab").toggleClass("hidden", player.pack_count == 0);
     $("#player-creations-tab").toggleClass("hidden", created_towers.length == 0);
     show_view("completions");
 

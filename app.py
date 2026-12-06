@@ -63,7 +63,7 @@ def parse_packs(raw, tower_by_id):
         packs.append({"id": pack["id"], "name": pack["name"], "towers": pack["towers"], "xp": final_xp})
     return sorted(packs, key=lambda p: p["xp"])
 
-tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable"]
+tower_fields = ["id", "name", "difficulty", "rank", "xp", "places", "place_link", "creators", "quality", "length", "alternate_names", "previous_names", "checkable", "victors"]
 
 def load_enjoyability(tower_id=None):
     rows = db.query("select tower_id, round(avg(rating), 1)::float8 as enjoyability, count(*)::int as votes from enjoyability where %s::int is null or tower_id = %s group by tower_id", (tower_id, tower_id))
@@ -124,8 +124,6 @@ def build():
         diff = diff_name(tower["difficulty"])
         diff_totals[diff] = diff_totals.get(diff, 0) + 1
 
-    tower_victors = dict.fromkeys(tower_by_id, 0)
-    pack_victors = {p["id"]: 0 for p in packs}
     for player in players:
         done = set(player["completions"])
         owned = [tower_by_id[tid] for tid in done if tid in tower_by_id]
@@ -133,10 +131,10 @@ def build():
         counts = {name: 0 for limit, name in diffs}
         for tower in owned:
             counts[diff_name(tower["difficulty"])] += 1
-            tower_victors[tower["id"]] += 1
-        for pack in finished:
-            pack_victors[pack["id"]] += 1
         player["completions"] = list(done)
+        player["owned"] = sorted((t["id"] for t in owned), key=lambda tid: tower_by_id[tid]["rank"])
+        player["sc"] = len(done)
+        player["pack_count"] = len(finished)
         player["packs"] = [pack["id"] for pack in finished]
         player["hardest"] = max((t["difficulty"] for t in owned), default=0)
         player["diff_counts"] = list(counts.values())
@@ -147,25 +145,38 @@ def build():
     for rank, player in enumerate(players, 1):
         player["rank"] = rank
 
+    victor_ids = {"tower": {tid: [] for tid in tower_by_id}, "pack": {p["id"]: [] for p in packs}}
+    for player in players:
+        for tid in player["owned"]:
+            victor_ids["tower"][tid].append(player["id"])
+        for pid in player["packs"]:
+            victor_ids["pack"][pid].append(player["id"])
+    for tower in towers:
+        tower["victors"] = len(victor_ids["tower"][tower["id"]])
+    for pack in packs:
+        pack["victors"] = len(victor_ids["pack"][pack["id"]])
+
     page = {
-        "players": players,
+        "players": [{key: value for key, value in player.items() if key not in ("completions", "owned", "packs")} for player in players],
         "towers": [{key: tower[key] for key in tower_fields if key in tower} for tower in towers],
         "games": games,
         "packs": packs,
         "diff_totals": diff_totals,
     }
     script = "".join(f"{name}={json.dumps(value, separators=(',', ':'), ensure_ascii=False)};" for name, value in page.items())
+    player_json = {p["id"]: json.dumps({"towers": p["owned"], "packs": p["packs"]}, separators=(",", ":")) for p in players}
+    victor_json = {kind: {str(key): json.dumps(ids, separators=(",", ":")) for key, ids in table.items()} for kind, table in victor_ids.items()}
 
     return {
         "players": players,
         "player_by_id": {p["id"]: p for p in players},
         "towers": towers,
         "packs": packs,
-        "tower_victors": tower_victors,
-        "pack_victors": pack_victors,
         "scotw_points": scotw_points,
         "script": script,
-        "version": hashlib.md5(script.encode()).hexdigest()[:12],
+        "player_json": player_json,
+        "victor_json": victor_json,
+        "version": hashlib.md5((script + "".join(player_json.values())).encode()).hexdigest()[:12],
     }
 
 build_lock = threading.Lock()
@@ -258,17 +269,17 @@ def page_meta():
         meta["description"] = f'Rank #{player["rank"]} | Level {player["level"]} | {player["total_xp"]:,} XP | {len(player["completions"])} SCs beaten'
     elif tower:
         meta["title"] = f'{tower["name"]} - SCLP'
-        meta["description"] = f'{diff_name(tower["difficulty"])} ({tower["difficulty"]:g}) | Rank #{tower["rank"]} | {data["tower_victors"][tower["id"]]} victors'
+        meta["description"] = f'{diff_name(tower["difficulty"])} ({tower["difficulty"]:g}) | Rank #{tower["rank"]} | {tower["victors"]} victors'
     elif pack:
         meta["title"] = f'{pack["name"]} - SCLP'
-        meta["description"] = f'{len(pack["towers"])} towers | {pack["xp"]:,} bonus XP | {data["pack_victors"][pack["id"]]} victors'
+        meta["description"] = f'{len(pack["towers"])} towers | {pack["xp"]:,} bonus XP | {pack["victors"]} victors'
     return meta
 
 @app.route("/")
 def home():
     user = session.get("user")
     sync_user(user)
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "version": data["version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
 
 @app.route("/data.js")
 def data_js():
@@ -276,6 +287,20 @@ def data_js():
     response.headers["Content-Type"] = "application/javascript; charset=utf-8"
     response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == data["version"] else "no-store"
     return response
+
+def cached_json(body):
+    response = make_response(body or "null")
+    response.headers["Content-Type"] = "application/json"
+    response.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.args.get("v") == data["version"] else "no-store"
+    return response
+
+@app.route("/api/player/<player_id>")
+def api_player(player_id):
+    return cached_json(data["player_json"].get(player_id))
+
+@app.route("/api/<kind>/<key>/victors")
+def api_victors(kind, key):
+    return cached_json(data["victor_json"].get(kind, {}).get(key))
 
 @app.route("/login")
 def login():

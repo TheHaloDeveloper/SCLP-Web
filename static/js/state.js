@@ -1,4 +1,4 @@
-export let {towers, players, packs, games, diffs, diff_totals, me, staff, roles, role_colors, cool_members, scotw_points, ratings, mine} = window;
+export let {towers, players, packs, games, diffs, diff_totals, me, staff, roles, role_colors, cool_members, scotw_points, ratings, mine, my_done, version} = window;
 
 export let state = {
     tower_lookup: {},
@@ -6,9 +6,7 @@ export let state = {
     game_lookup: {},
     tower_names: {},
     pack_info: {},
-    victors_by_tower: {},
-    pack_victors: {},
-    player_towers: {},
+    my_done: new Set(my_done),
     page: "Home",
     detail: false,
     tower_id: null,
@@ -16,10 +14,6 @@ export let state = {
     pack_id: null,
     scotw: null,
 };
-
-export function victors(id) {
-    return state.victors_by_tower[id].length;
-}
 
 export function checked_player() {
     return me && state.player_lookup[me.id];
