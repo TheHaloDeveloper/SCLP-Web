@@ -237,14 +237,23 @@ cool_members = []
 staff = []
 roles = {}
 role_colors = {}
+avatars = {}
+
+def load_avatars(names):
+    ids = {user["id"]: user["requestedUsername"] for user in requests.post("https://users.roblox.com/v1/usernames/users", json={"usernames": names, "excludeBannedUsers": False}, timeout=10).json()["data"]}
+    if not ids:
+        return {}
+    thumbs = requests.get("https://thumbnails.roblox.com/v1/users/avatar-headshot", params={"userIds": ",".join(map(str, ids)), "size": "150x150", "format": "Png"}, timeout=10).json()["data"]
+    return {ids[thumb["targetId"]]: thumb["imageUrl"] for thumb in thumbs if thumb["state"] == "Completed"}
 
 def load_bot_data():
-    global cool_members, staff, roles, role_colors
+    global cool_members, staff, roles, role_colors, avatars
     try:
         cool_members = requests.get("http://127.0.0.1:8082/cool_members", timeout=5).json()
         staff = requests.get("http://127.0.0.1:8082/staff", timeout=5).json()
-    except requests.exceptions.RequestException:
-        return
+        avatars = load_avatars([name for group in staff for name in group["members"]])
+    except (requests.exceptions.RequestException, KeyError):
+        pass
     roles = {}
     for group in staff:
         for name in group["members"]:
@@ -285,7 +294,7 @@ def page_meta():
 def home():
     user = session.get("user")
     sync_user(user)
-    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "players_version": data["players_version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], players_version=data["players_version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
+    return render_template("index.html", js={"cool_members": cool_members, "staff": staff, "avatars": avatars, "roles": roles, "role_colors": role_colors, "scotw_points": data["scotw_points"], "diffs": diffs, "me": user, "my_done": data["player_by_id"][user["id"]]["owned"] if user and user["id"] in data["player_by_id"] else [], "players_version": data["players_version"], "ratings": load_enjoyability(), "mine": my_ratings(user)}, version=data["version"], players_version=data["players_version"], diffs=diffs, player_sorts=player_sorts, meta=page_meta())
 
 def cached(body, content_type, version):
     response = make_response(body)

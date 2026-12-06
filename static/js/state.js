@@ -1,4 +1,4 @@
-export let {towers, players, packs, games, diffs, diff_totals, me, staff, roles, role_colors, cool_members, scotw_points, ratings, mine, my_done, players_version, victor_counts} = window;
+export let {towers, players, packs, games, diffs, diff_totals, me, staff, avatars, roles, role_colors, cool_members, scotw_points, ratings, mine, my_done, players_version, victor_counts} = window;
 
 export let state = {
     tower_lookup: {},

@@ -1,5 +1,5 @@
-import {towers, players, packs, staff} from "/static/js/state.js";
-import {esc, colored} from "/static/js/util.js";
+import {towers, players, packs, staff, avatars} from "/static/js/state.js";
+import {esc} from "/static/js/util.js";
 import {build_lookups} from "/static/js/lookups.js";
 import {init_router, restore, route, open_page, replace_url} from "/static/js/router.js";
 import {init_table_scroll} from "/static/js/table.js";
@@ -15,9 +15,7 @@ document.querySelectorAll("input").forEach(input => {
     input.setAttribute("spellcheck", false);
 });
 
-for (let {name, color, members} of staff) {
-    if (members.length) $("#credits").append(`<h3><div>${colored(`[${name}]`, color)}</div>${members.map(esc).join(", ")}</h3>`);
-}
+$("#staff").html(staff.flatMap(({name, color, members}) => members.map(member => `<span class="staff" style="--c: ${color}"><img${avatars[member] ? ` src="${avatars[member]}"` : ""} alt="" loading="lazy"><b>${esc(member)}<em>${esc(name)}</em></b></span>`)).join(""));
 
 build_lookups();
 init_router();
