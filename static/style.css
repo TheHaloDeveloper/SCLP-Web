@@ -496,6 +496,7 @@ p {
     gap: 14px;
     max-width: 874px;
     margin: 0 auto;
+    padding-top: 30px;
 }
 
 .staff {
