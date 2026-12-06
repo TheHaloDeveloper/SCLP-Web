@@ -22,7 +22,9 @@
         <div id="home-page" class="hidden">
             <h1>Soul Crushing Leaderboard Project</h1>
             <h2>
-                <a href="https://discord.gg/t9crQndHyn" target="_blank">Join the Discord Server to submit completions</a>
+                {% if profile %}<a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">View your profile</a>
+                {% elif user %}<a href="#" id="create-profile">Create profile</a>
+                {% else %}<a href="/login?create">Create profile</a>{% endif %}
             </h2>
             <div id="staff"></div>
         </div>
@@ -186,6 +188,34 @@
         </div>
     </div>
     {% include "footer.html" %}
+    {% if user and not profile %}
+    <div id="onboard" class="hidden">
+        <div id="onboard-modal">
+            <button type="button" id="onboard-close">x</button>
+            <div id="onboard-checking">
+                {% if user.picture %}<img id="onboard-avatar" src="{{ user.picture }}" alt="">{% endif %}
+                <p class="onboard-title">{{ user.name }}</p>
+                <p id="onboard-status"></p>
+                <div id="onboard-spin"></div>
+                <button type="button" class="onboard-action hidden" id="onboard-retry">Try again</button>
+            </div>
+            <div id="onboard-done" class="hidden">
+                <p class="onboard-title">Profile created</p>
+                <table id="onboard-towers"></table>
+                <p id="onboard-more"></p>
+                <button type="button" class="onboard-action" id="onboard-next">Next</button>
+            </div>
+            <div id="onboard-discord" class="hidden">
+                <p class="onboard-title">Missing completions?</p>
+                <p id="onboard-note">If you've beaten any towers without badges, submit them in the Discord server with proof and we will add them to your profile.</p>
+                <div id="onboard-actions">
+                    <a class="onboard-action" href="https://discord.gg/t9crQndHyn" target="_blank"><img src="/static/images/discord.webp" alt="">Join the Discord</a>
+                    <a class="onboard-action dim" href="/?u={{ user.id | urlencode }}">View profile</a>
+                </div>
+            </div>
+        </div>
+    </div>
+    {% endif %}
 
     <script>
         {% for name, value in js.items() %}{{ name }} = {{ value | tojson }};

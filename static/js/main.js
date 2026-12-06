@@ -7,6 +7,7 @@ import {init_towers, render_towers, open_tower} from "/static/js/pages/towers.js
 import {init_players, render_players, open_player} from "/static/js/pages/players.js";
 import {init_packs, render_packs, open_pack} from "/static/js/pages/packs.js";
 import {init_scotw} from "/static/js/pages/scotw.js";
+import {init_onboard} from "/static/js/onboard.js";
 
 document.querySelectorAll("input").forEach(input => {
     input.setAttribute("autocomplete", "off");
@@ -33,5 +34,6 @@ restore(() => {
     open_tower(towers[0].id);
     if (!route(new URLSearchParams(window.location.search))) open_page("Home");
 });
+init_onboard();
 replace_url();
 init_scotw();

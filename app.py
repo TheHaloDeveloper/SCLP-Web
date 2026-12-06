@@ -325,7 +325,7 @@ def api_victors(kind, key):
 def login():
     verifier = secrets.token_urlsafe(64)
     state = secrets.token_urlsafe(16)
-    session["oauth"] = {"state": state, "verifier": verifier}
+    session["oauth"] = {"state": state, "verifier": verifier, "create": "create" in request.args}
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return redirect("https://apis.roblox.com/oauth/v1/authorize?" + urlencode({
         "client_id": os.getenv("ROBLOX_CLIENT_ID"),
@@ -359,8 +359,8 @@ def callback():
     if not user:
         return redirect("/")
     session.permanent = True
-    session["user"] = {"id": user["sub"], "name": user.get("preferred_username") or user["name"]}
-    return redirect("/")
+    session["user"] = {"id": user["sub"], "name": user.get("preferred_username") or user["name"], "picture": user.get("picture")}
+    return redirect("/?create" if oauth.get("create") else "/")
 
 @app.route("/enjoyability", methods=["POST"])
 def set_enjoyability():
@@ -377,6 +377,14 @@ def set_enjoyability():
         return jsonify(error="Beat this tower to rate it."), 403
     return jsonify(load_enjoyability(tower_id).get(tower_id, {"enjoyability": None, "votes": 0}))
 
+def bot_post(path, body):
+    try:
+        response = requests.post(f"http://127.0.0.1:8082/{path}", json=body, headers={"X-Secret": os.getenv("CHECK_SECRET")}, timeout=60)
+        response.raise_for_status()
+        return response.json()
+    except (requests.RequestException, ValueError):
+        return None
+
 @app.route("/check_tower", methods=["POST"])
 def check_tower():
     user = session.get("user")
@@ -385,12 +393,22 @@ def check_tower():
     tower_id = (request.get_json(silent=True) or {}).get("tower_id")
     if type(tower_id) is not int:
         return jsonify(status="error"), 400
-    try:
-        response = requests.post("http://127.0.0.1:8082/check", json={"user_id": int(user["id"]), "tower_id": tower_id}, headers={"X-Secret": os.getenv("CHECK_SECRET")}, timeout=60)
-        response.raise_for_status()
-        return jsonify(response.json())
-    except (requests.RequestException, ValueError):
+    result = bot_post("check", {"user_id": int(user["id"]), "tower_id": tower_id})
+    return jsonify(result) if result else (jsonify(status="error"), 502)
+
+@app.route("/create_profile", methods=["POST"])
+def create_profile():
+    user = session.get("user")
+    if not user:
+        return jsonify(status="error"), 401
+    result = bot_post("create_profile", {"user_id": int(user["id"]), "username": user["name"]})
+    if not result:
         return jsonify(status="error"), 502
+    if result["status"] in ("created", "exists"):
+        refresh()
+        owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
+        result.update(towers=owned[:10], count=len(owned))
+    return jsonify(result)
 
 @app.route("/logout")
 def logout():
