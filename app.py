@@ -225,7 +225,7 @@ def badge_map():
     return {badge: tower["id"] for tower in db.query("select id, badges from towers where removed_at is null") for badge in tower["badges"]}
 
 def fetch_badges(user_id, badge_ids):
-    response = requests.post("https://api.towerstats.com/api/badges", json={"id": user_id, "badges": badge_ids}, headers={"apiKey": os.getenv("TOWERSTATS_KEY")}, timeout=50).json()
+    response = requests.post("https://api.towerstats.com/api/badges", json={"id": user_id, "badges": badge_ids}, headers={"apiKey": os.getenv("TOWERSTATS_KEY"), "Origin": "https://sclp.pro"}, timeout=50).json()
     if isinstance(response, list):
         return response, None
     return None, {"private": "private", "rate_limited": "busy"}.get(response.get("error"), "error")
