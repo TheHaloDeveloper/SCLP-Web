@@ -1058,6 +1058,7 @@ body.legal-page {
 
 #account-menu a {
     padding: 8px 12px;
+    white-space: nowrap;
     border-radius: 6px;
     text-align: left;
     text-decoration: none;

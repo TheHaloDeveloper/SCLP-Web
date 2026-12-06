@@ -8,8 +8,12 @@
         <details id="account">
             <summary><img src="/pfp" id="pfp" alt="" onerror="this.remove()"><span>{{ user.name }}</span></summary>
             <div id="account-menu">
-                {% if profile %}<a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">Profile</a>{% endif %}
-                {% if profile %}<a href="/?country" id="country-open">Country<span id="country-flag"></span></a>{% endif %}
+                {% if profile %}
+                <a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">Profile</a>
+                <a href="/?country" id="country-open">Country<span id="country-flag"></span></a>
+                {% else %}
+                <a href="/?create" id="create-profile">Create profile</a>
+                {% endif %}
                 <a href="/logout">Sign out</a>
             </div>
         </details>

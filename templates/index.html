@@ -21,11 +21,7 @@
         {% include "nav.html" %}
         <div id="home-page" class="hidden">
             <h1>Soul Crushing Leaderboard Project</h1>
-            <h2>
-                {% if profile %}<a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">View your profile</a>
-                {% elif user %}<a href="#" id="create-profile">Create profile</a>
-                {% else %}<a href="/login?create">Create profile</a>{% endif %}
-            </h2>
+            {% if profile %}<h2><a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">View your profile</a></h2>{% endif %}
             <div id="staff"></div>
         </div>
         <div id="towers-page" class="hidden">

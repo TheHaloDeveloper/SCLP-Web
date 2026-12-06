@@ -77,6 +77,7 @@ export function init_onboard() {
     if (!$("#onboard").length) return;
     $("#create-profile").on("click", e => {
         e.preventDefault();
+        $("#account").removeAttr("open");
         create();
     });
     $("#onboard-retry").on("click", create);

@@ -331,7 +331,7 @@ def api_victors(kind, key):
 def login():
     verifier = secrets.token_urlsafe(64)
     state = secrets.token_urlsafe(16)
-    session["oauth"] = {"state": state, "verifier": verifier, "create": "create" in request.args}
+    session["oauth"] = {"state": state, "verifier": verifier}
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
     return redirect("https://apis.roblox.com/oauth/v1/authorize?" + urlencode({
         "client_id": os.getenv("ROBLOX_CLIENT_ID"),
@@ -366,7 +366,7 @@ def callback():
         return redirect("/")
     session.permanent = True
     session["user"] = {"id": user["sub"], "name": user.get("preferred_username") or user["name"]}
-    return redirect("/?create" if oauth.get("create") else "/")
+    return redirect("/" if user["sub"] in data["player_by_id"] else "/?create")
 
 @app.route("/enjoyability", methods=["POST"])
 def set_enjoyability():
