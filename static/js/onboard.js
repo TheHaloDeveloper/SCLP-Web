@@ -9,6 +9,7 @@ let picked = null;
 
 let errors = {
     private: "Your Roblox inventory is private. Make it public and try again.",
+    limit: "Daily limit reached. Try again tomorrow.",
     busy: "Busy right now. Try again in a minute.",
     error: "Something went wrong. Try again later.",
 };
@@ -33,7 +34,7 @@ function request(tries = 0) {
         if (status != "created" && status != "exists" && status != "done") {
             $("#onboard-status").text(status == "wait" ? `Try again in ${Math.floor(seconds / 60)}m ${seconds % 60}s.` : errors[status] || errors.error);
             $("#onboard-spin").addClass("hidden");
-            $("#onboard-retry").toggleClass("hidden", status == "wait");
+            $("#onboard-retry").toggleClass("hidden", status == "wait" || status == "limit");
             return;
         }
         let recheck = status == "done";

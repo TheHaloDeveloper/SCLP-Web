@@ -463,14 +463,19 @@ def recheck():
     if not db.query("select 1 from players where user_id = %s", (user_id,)):
         return jsonify(status="noprofile")
     key = ("recheck", user_id)
+    day = ("recheck_day", user_id)
+    if check_wait(day, 20, 86400):
+        return jsonify(status="limit")
     wait = check_wait(key, 1, 300)
     if wait:
         return jsonify(status="wait", seconds=int(wait))
     check_hits[key].append(time.time())
+    check_hits[day].append(time.time())
     towers, error = scan_towers(user_id)
     if error:
         if error == "busy":
             check_hits[key].pop()
+            check_hits[day].pop()
         return jsonify(status=error)
     found = sorted(row["tower_id"] for row in add_completions(user_id, towers))
     if found:
