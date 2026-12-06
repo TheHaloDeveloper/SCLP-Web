@@ -193,7 +193,7 @@
         <div id="onboard-modal">
             <button type="button" id="onboard-close">x</button>
             <div id="onboard-checking">
-                {% if user.picture %}<img id="onboard-avatar" src="{{ user.picture }}" alt="">{% endif %}
+                <img id="onboard-avatar" src="/pfp" alt="" onerror="this.remove()">
                 <p class="onboard-title">{{ user.name }}</p>
                 <p id="onboard-status"></p>
                 <div id="onboard-spin"></div>

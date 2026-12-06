@@ -243,8 +243,11 @@ def load_avatars(names):
     ids = {user["id"]: user["requestedUsername"] for user in requests.post("https://users.roblox.com/v1/usernames/users", json={"usernames": names, "excludeBannedUsers": False}, timeout=10).json()["data"]}
     if not ids:
         return {}
+    return {ids[uid]: url for uid, url in headshots(ids).items()}
+
+def headshots(ids):
     thumbs = requests.get("https://thumbnails.roblox.com/v1/users/avatar-headshot", params={"userIds": ",".join(map(str, ids)), "size": "150x150", "format": "Png"}, timeout=10).json()["data"]
-    return {ids[thumb["targetId"]]: thumb["imageUrl"] for thumb in thumbs if thumb["state"] == "Completed"}
+    return {thumb["targetId"]: thumb["imageUrl"] for thumb in thumbs if thumb["state"] == "Completed"}
 
 def load_bot_data():
     global cool_members, staff, roles, role_colors, avatars
@@ -359,7 +362,7 @@ def callback():
     if not user:
         return redirect("/")
     session.permanent = True
-    session["user"] = {"id": user["sub"], "name": user.get("preferred_username") or user["name"], "picture": user.get("picture")}
+    session["user"] = {"id": user["sub"], "name": user.get("preferred_username") or user["name"]}
     return redirect("/?create" if oauth.get("create") else "/")
 
 @app.route("/enjoyability", methods=["POST"])
@@ -409,6 +412,19 @@ def create_profile():
         owned = data["player_by_id"][user["id"]]["owned"] if user["id"] in data["player_by_id"] else []
         result.update(towers=owned[:10], count=len(owned))
     return jsonify(result)
+
+@app.route("/pfp")
+def pfp():
+    user = session.get("user")
+    try:
+        url = user and headshots([user["id"]]).get(int(user["id"]))
+    except (requests.RequestException, ValueError, KeyError):
+        url = None
+    if not url:
+        return "", 404
+    response = redirect(url)
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 @app.route("/logout")
 def logout():

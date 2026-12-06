@@ -44,7 +44,5 @@ export function init_onboard() {
     $("#onboard-retry").on("click", create);
     $("#onboard-next").on("click", () => show("discord"));
     $("#onboard-close").on("click", () => created ? location.assign("/?page=home") : $("#onboard").addClass("hidden"));
-    let avatar = $("#onboard-avatar").on("error", () => avatar.addClass("hidden"));
-    if (avatar.length && avatar[0].complete && !avatar[0].naturalWidth) avatar.addClass("hidden");
     if (new URLSearchParams(location.search).has("create")) create();
 }

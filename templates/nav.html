@@ -6,7 +6,7 @@
     <div id="nav-right">
         {% if user %}
         <details id="account">
-            <summary>{{ user.name }}</summary>
+            <summary><img src="/pfp" id="pfp" alt="" onerror="this.remove()"><span>{{ user.name }}</span></summary>
             <div id="account-menu">
                 {% if profile %}<a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">Profile</a>{% endif %}
                 <a href="/logout">Sign out</a>
