@@ -504,6 +504,7 @@ p {
 }
 
 .staff {
+    display: block;
     position: relative;
     width: 60px;
     height: 60px;
@@ -516,6 +517,10 @@ p {
     background: rgba(0, 0, 0, 0.3);
     box-shadow: 0 0 0 2px #0f1115, 0 0 0 4px var(--c);
     display: block;
+}
+
+a.staff {
+    cursor: pointer;
 }
 
 .staff b {
