@@ -27,7 +27,6 @@
         <div id="towers-page" class="hidden">
             <div class="left">
                 <div class="toolbar">
-                    {% if profile %}<button type="button" class="onboard-action recheck">Re-check badges</button>{% endif %}
                     <div id="towers-search">
                         <input type="text" id="search" placeholder="Search...">
                     </div>
@@ -90,7 +89,6 @@
         <div id="leaderboard-page" class="hidden">
             <div class="left">
                 <div class="toolbar">
-                    {% if profile %}<button type="button" class="onboard-action recheck">Re-check badges</button>{% endif %}
                     <div id="players-search"></div>
                     <div class="toolbar-row">
                         {{ sort_box("player", player_sorts) }}

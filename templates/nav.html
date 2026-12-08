@@ -4,13 +4,13 @@
         {% for page in nav_pages %}<a class="nav-link" href="/?page={{ page | lower }}" data-page="{{ page }}">{{ page }}</a>{% endfor %}
     </div>
     <div id="nav-right">
+        {% if profile and js %}<button type="button" class="recheck">Re-check badges</button>{% endif %}
         {% if user %}
         <details id="account">
             <summary><img src="/pfp" id="pfp" alt="" onerror="this.remove()"><span>{{ user.name }}</span></summary>
             <div id="account-menu">
                 {% if profile %}
                 <a href="/?u={{ profile | urlencode }}" data-open="u" data-key="{{ profile | urlencode }}">Profile</a>
-                <a href="#" class="recheck">Re-check badges</a>
                 <a href="/?country" id="country-open">Country<span id="country-flag"></span></a>
                 {% else %}
                 <a href="/?create" id="create-profile">Create profile</a>

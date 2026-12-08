@@ -1132,8 +1132,13 @@ button.recheck:hover {
     background: #fff;
 }
 
-.toolbar .recheck {
-    flex: 1 1 100%;
+#nav-right .recheck {
+    height: 36px;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 8px;
+    font-size: 15px;
+    white-space: nowrap;
 }
 
 #home-page h2 .recheck {
@@ -1398,6 +1403,15 @@ button.recheck:hover {
 
     #account summary span {
         max-width: 110px;
+    }
+
+    #nav-right:has(.recheck) #account summary span {
+        display: none;
+    }
+
+    #nav-right .recheck {
+        padding: 0 10px;
+        font-size: 14px;
     }
 
     #account-menu {
